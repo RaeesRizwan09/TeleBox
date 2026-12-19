@@ -23,12 +23,14 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.telebox.app.data.LibrarySection
 import com.telebox.app.data.SortDirection
@@ -49,6 +51,7 @@ fun FileExplorer(
     librarySection: LibrarySection = LibrarySection.ALL,
     thumbnails: Map<Long, String> = emptyMap(),
     onRequestThumbnail: (TelegramFile) -> Unit = {},
+    scrollBehavior: FloatingToolbarScrollBehavior? = null,
     onSort: (SortField) -> Unit,
     onOpen: (TelegramFile) -> Unit,
     onToggleSelection: (Long) -> Unit,
@@ -58,6 +61,11 @@ fun FileExplorer(
     val selecting = selectedIds.isNotEmpty()
     val horizontal = if (compact) 12.dp else 20.dp
     val gridMin = if (compact) 148.dp else 176.dp
+    val listScrollModifier = if (scrollBehavior != null) {
+        Modifier.nestedScroll(scrollBehavior)
+    } else {
+        Modifier
+    }
 
     when {
         loading -> {
@@ -128,7 +136,7 @@ fun FileExplorer(
                             top = 4.dp,
                             bottom = 96.dp
                         ),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().then(listScrollModifier)
                     ) {
                         items(files, key = { it.id }) { file ->
                             FileCard(
@@ -154,7 +162,7 @@ fun FileExplorer(
                             top = 4.dp,
                             bottom = 96.dp
                         ),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().then(listScrollModifier)
                     ) {
                         items(files, key = { it.id }) { file ->
                             FileListItem(

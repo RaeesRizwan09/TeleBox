@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,6 +19,7 @@ import com.telebox.app.ui.components.ConfirmDialog
 import com.telebox.app.ui.components.ToastHost
 import com.telebox.app.ui.components.UpdateBanner
 import com.telebox.app.ui.theme.TeleBoxTheme
+import com.telebox.app.ui.theme.TeleBoxThemeMode
 import com.telebox.app.viewmodel.AppViewModel
 import com.telebox.app.viewmodel.AuthViewModel
 import com.telebox.app.viewmodel.ConfirmViewModel
@@ -52,12 +52,12 @@ fun TeleBoxRoot() {
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val dashboardState by dashboardViewModel.state.collectAsStateWithLifecycle()
 
-    val darkTheme = when (theme) {
-        AppThemeMode.DARK -> true
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val themeMode = when (theme) {
+        AppThemeMode.DARK -> TeleBoxThemeMode.VAULT_SLATE
+        AppThemeMode.LIGHT -> TeleBoxThemeMode.VAULT_AIR
+        AppThemeMode.SYSTEM -> TeleBoxThemeMode.SYSTEM
     }
-    TeleBoxTheme(darkTheme = darkTheme, dynamicColor = true) {
+    TeleBoxTheme(themeMode = themeMode) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -78,7 +78,8 @@ fun TeleBoxRoot() {
                                 state = dashboardState,
                                 viewModel = dashboardViewModel,
                                 theme = theme,
-                                onToggleTheme = themeViewModel::toggleTheme
+                                onToggleTheme = themeViewModel::toggleTheme,
+                                onNotify = { message -> appViewModel.showToast(message) }
                             )
                             AuthStatus.UNAUTHENTICATED -> AuthWizardScreen(
                                 state = authState,

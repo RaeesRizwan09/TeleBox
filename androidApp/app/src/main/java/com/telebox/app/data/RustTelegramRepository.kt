@@ -294,7 +294,8 @@ class RustTelegramRepository(
             createdAt = createdAt,
             type = ItemType.FILE,
             iconType = iconType,
-            folderId = folderId
+            folderId = folderId,
+            mimeType = mimeType
         )
     }
 }

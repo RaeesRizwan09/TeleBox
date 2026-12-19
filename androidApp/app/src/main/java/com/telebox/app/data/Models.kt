@@ -110,7 +110,8 @@ data class TelegramFile(
     val createdAt: String? = null,
     val type: ItemType = ItemType.FILE,
     val iconType: String? = null,
-    val folderId: Long? = null
+    val folderId: Long? = null,
+    val mimeType: String? = null
 )
 
 data class TelegramFolder(

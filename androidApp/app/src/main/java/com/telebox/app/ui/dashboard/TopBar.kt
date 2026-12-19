@@ -6,10 +6,8 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Menu
@@ -38,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.telebox.app.data.AppThemeMode
 import com.telebox.app.data.ViewMode
+import com.telebox.app.ui.theme.TeleBoxNumericStyles
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +106,7 @@ fun TopBar(
             title = {
                 Text(
                     "$selectedCount selected",
-                    style = MaterialTheme.typography.titleLarge
+                    style = TeleBoxNumericStyles.selectionCounter
                 )
             },
             navigationIcon = {
@@ -115,17 +114,8 @@ fun TopBar(
                     Icon(Icons.Outlined.Close, contentDescription = "Clear selection")
                 }
             },
-            actions = {
-                IconButton(onClick = onShowMoveModal) {
-                    Icon(Icons.Outlined.DriveFileMove, contentDescription = "Move")
-                }
-                IconButton(onClick = onBulkDownload) {
-                    Icon(Icons.Outlined.Download, contentDescription = "Download selected")
-                }
-                IconButton(onClick = onBulkDelete) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Delete selected")
-                }
-            },
+            // Batch actions (Move, Share, Download, Info, Delete) live in the
+            // VaultSelectionFloatingToolbar so they stay in the thumb zone.
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = scheme.secondaryContainer,
                 titleContentColor = scheme.onSecondaryContainer,

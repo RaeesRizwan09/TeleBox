@@ -70,6 +70,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.telebox.app.data.TelegramFile
 import com.telebox.app.ui.components.rememberFileTypeInfo
+import com.telebox.app.ui.theme.YumaObsidianTheme
 import com.telebox.app.ui.theme.yumaClickable
 import com.telebox.app.util.isAudioFile
 import com.telebox.app.util.isVideoFile
@@ -79,9 +80,37 @@ import kotlinx.coroutines.delay
 
 private val PLAYBACK_SPEEDS = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
 
-@kotlin.OptIn(UnstableApi::class)
 @Composable
 fun MediaPlayerDialog(
+    file: TelegramFile,
+    currentIndex: Int,
+    totalItems: Int,
+    streamUrl: String?,
+    loading: Boolean,
+    error: String?,
+    onClose: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit
+) {
+    // Yuma Obsidian is scoped to the player only and never leaks into file lists.
+    YumaObsidianTheme {
+        MediaPlayerContent(
+            file = file,
+            currentIndex = currentIndex,
+            totalItems = totalItems,
+            streamUrl = streamUrl,
+            loading = loading,
+            error = error,
+            onClose = onClose,
+            onNext = onNext,
+            onPrev = onPrev
+        )
+    }
+}
+
+@kotlin.OptIn(UnstableApi::class)
+@Composable
+private fun MediaPlayerContent(
     file: TelegramFile,
     currentIndex: Int,
     totalItems: Int,

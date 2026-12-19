@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -47,6 +44,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.telebox.app.data.AppThemeMode
 import com.telebox.app.data.ItemType
+import com.telebox.app.ui.components.VaultBatchActions
+import com.telebox.app.ui.components.VaultBottomActionOverlay
+import com.telebox.app.ui.components.VaultCreateActions
 import com.telebox.app.ui.dashboard.DownloadedFilesWindow
 import com.telebox.app.ui.dashboard.DownloadQueuePanel
 import com.telebox.app.ui.dashboard.DragDropOverlay
@@ -76,7 +76,8 @@ fun DashboardScreen(
     state: DashboardUiState,
     viewModel: DashboardViewModel,
     theme: AppThemeMode,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onNotify: (String) -> Unit = {}
 ) {
     val windowSize = rememberWindowWidthSize()
     val compact = windowSize.isCompact
@@ -86,14 +87,20 @@ fun DashboardScreen(
     var searchExpanded by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    fun enqueuePickedUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         scope.launch {
             val paths = withContext(Dispatchers.IO) {
                 uris.mapNotNull { uri -> copyPickedUriToCache(context, uri)?.let { uri to it } }.toMap()
             }
             viewModel.queueUploads(uris) { uri -> paths[uri] }
         }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        enqueuePickedUris(uris)
+    }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        enqueuePickedUris(uris)
     }
 
     BackHandler(enabled = useModalDrawer && drawerState.isOpen) {
@@ -155,7 +162,14 @@ fun DashboardScreen(
             onSearchExpandedChange = { searchExpanded = it },
             onToggleTheme = onToggleTheme,
             onMenuClick = { scope.launch { drawerState.open() } },
-            onUpload = { picker.launch(arrayOf("*/*")) }
+            onUploadFiles = { picker.launch(arrayOf("*/*")) },
+            onUploadMedia = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+            onNewFolder = {
+                viewModel.setShowNewFolderInput(true)
+                if (useModalDrawer) scope.launch { drawerState.open() }
+            },
+            onImportFromLink = { onNotify("Link import is coming soon") },
+            onNotify = onNotify
         )
     }
 
@@ -196,6 +210,7 @@ fun DashboardScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DashboardScaffold(
     state: DashboardUiState,
@@ -207,8 +222,52 @@ private fun DashboardScaffold(
     onSearchExpandedChange: (Boolean) -> Unit,
     onToggleTheme: () -> Unit,
     onMenuClick: () -> Unit,
-    onUpload: () -> Unit
+    onUploadFiles: () -> Unit,
+    onUploadMedia: () -> Unit,
+    onNewFolder: () -> Unit,
+    onImportFromLink: () -> Unit,
+    onNotify: (String) -> Unit
 ) {
+    val toolbarScrollBehavior = FloatingToolbarDefaults.exitAlwaysScrollBehavior(
+        exitDirection = FloatingToolbarExitDirection.Bottom
+    )
+    val overlayActive = !searchExpanded &&
+        state.previewFile == null &&
+        state.playingFile == null &&
+        state.pdfFile == null &&
+        !state.showDownloadsWindow &&
+        !state.showTransfers &&
+        !state.showMoveModal
+    val selectedFiles = remember(state.selectedIds, state.displayedFiles) {
+        state.displayedFiles.filter { it.id in state.selectedIds }
+    }
+    val createActions = VaultCreateActions(
+        onUploadFiles = onUploadFiles,
+        onUploadMedia = onUploadMedia,
+        onNewFolder = onNewFolder,
+        onImportFromLink = onImportFromLink
+    )
+    val batchActions = VaultBatchActions(
+        onDownload = {
+            selectedFiles.forEach { viewModel.queueDownload(it.id, it.name, it.folderId) }
+        },
+        onMove = { viewModel.showMoveModal(true) },
+        onShare = {
+            if (selectedFiles.isNotEmpty()) {
+                selectedFiles.forEach { viewModel.queueDownload(it.id, it.name, it.folderId) }
+                onNotify("Saving ${selectedFiles.size} item(s) — share them from Downloaded files")
+            }
+        },
+        onInfo = {
+            selectedFiles.singleOrNull()?.let { file ->
+                onNotify("${file.name} • ${file.sizeStr}")
+            }
+        },
+        onDelete = viewModel::bulkDelete,
+        onClearSelection = viewModel::clearSelection
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -265,32 +324,7 @@ private fun DashboardScaffold(
                 onClearCache = viewModel::clearCache
             )
         },
-        contentWindowInsets = WindowInsets.navigationBars,
-        floatingActionButton = {
-            if (state.selectedIds.isEmpty() && !searchExpanded) {
-                if (compact) {
-                    FloatingActionButton(
-                        onClick = onUpload,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = MaterialTheme.shapes.large,
-                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
-                    ) {
-                        Icon(Icons.Outlined.Upload, contentDescription = "Upload files")
-                    }
-                } else {
-                    ExtendedFloatingActionButton(
-                        onClick = onUpload,
-                        icon = { Icon(Icons.Outlined.Upload, contentDescription = null) },
-                        text = { Text("Upload") },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = MaterialTheme.shapes.extraLarge,
-                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
-                    )
-                }
-            }
-        }
+        contentWindowInsets = WindowInsets.navigationBars
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -319,6 +353,7 @@ private fun DashboardScaffold(
                     thumbnails = state.thumbnails,
                     onRequestThumbnail = viewModel::requestThumbnail,
                     onSort = viewModel::setSort,
+                    scrollBehavior = toolbarScrollBehavior,
                     onOpen = { file ->
                         if (file.type == ItemType.FOLDER) viewModel.setActiveFolder(file.id)
                         else viewModel.openPreview(file)
@@ -361,6 +396,16 @@ private fun DashboardScaffold(
                 }
             }
         }
+    }
+
+    VaultBottomActionOverlay(
+        selectedCount = if (overlayActive) state.selectedIds.size else 0,
+        isListAtTopOrScrollingUp = overlayActive,
+        createActions = createActions,
+        batchActions = batchActions,
+        toolbarScrollBehavior = toolbarScrollBehavior,
+        modifier = Modifier.fillMaxSize()
+    )
     }
 
     if (state.showTransfers) {

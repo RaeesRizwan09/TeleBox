@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.telebox.app.data.TelegramFile
 import com.telebox.app.ui.theme.TeleBoxTheme
+import com.telebox.app.ui.theme.YumaObsidianTheme
 import com.telebox.app.util.isImageFile
 
 /** Decode a `data:image/...;base64,...` URL into an [ImageBitmap]; null for any other input. */
@@ -56,6 +57,34 @@ internal fun base64ToImageBitmap(dataUrl: String): ImageBitmap? {
 
 @Composable
 fun PreviewModal(
+    file: TelegramFile,
+    src: String?,
+    loading: Boolean,
+    error: String?,
+    currentIndex: Int,
+    totalItems: Int,
+    onClose: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit
+) {
+    // Full-screen image lightbox uses Yuma Obsidian glass tokens.
+    YumaObsidianTheme {
+        PreviewModalContent(
+            file = file,
+            src = src,
+            loading = loading,
+            error = error,
+            currentIndex = currentIndex,
+            totalItems = totalItems,
+            onClose = onClose,
+            onNext = onNext,
+            onPrev = onPrev
+        )
+    }
+}
+
+@Composable
+private fun PreviewModalContent(
     file: TelegramFile,
     src: String?,
     loading: Boolean,

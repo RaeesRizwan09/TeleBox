@@ -236,7 +236,7 @@ fun YumaMediaOverlay(
                                 val zoomDelta = event.calculateZoom()
                                 val panDelta = event.calculatePan()
                                 val nextZoom = (photoZoom.value * zoomDelta).coerceIn(1f, 4f)
-                                photoZoom.snapTo(nextZoom)
+                                scope.launch { photoZoom.snapTo(nextZoom) }
                                 photoPan = if (nextZoom > 1.02f) {
                                     clampPhotoPan(photoPan + panDelta, nextZoom, size)
                                 } else {
@@ -254,8 +254,10 @@ fun YumaMediaOverlay(
                                         isDismissDragging = true
                                     }
                                     if (isDismissDragging) {
-                                        val next = (dragOffsetY.value + panDelta.y).coerceAtLeast(0f)
-                                        dragOffsetY.snapTo(next)
+                                        scope.launch {
+                                            val next = (dragOffsetY.value + panDelta.y).coerceAtLeast(0f)
+                                            dragOffsetY.snapTo(next)
+                                        }
                                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                                     }
                                 }

@@ -1,0 +1,1908 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="slate" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeleBox — Your Telegram, Engineered Into a Private 120 FPS Cloud Vault</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* =========================================================================
+       DUAL-REGISTER DESIGN TOKENS (Vault Slate Default / Vault Air Light)
+       ========================================================================= */
+    :root,
+    [data-theme="slate"] {
+      --bg: #0F1419;
+      --surface-low: #131A21;
+      --surface: #171F27;
+      --surface-high: #212B36;
+      --surface-highest: #2B3745;
+      --primary: #6EC2FF;
+      --on-primary: #00325A;
+      --primary-container: #004A83;
+      --on-primary-container: #D1E8FF;
+      --mint: #4ADEA8;
+      --mint-container: #003826;
+      --error: #FFB4AB;
+      --text: #E2E8F0;
+      --text-muted: #94A3B8;
+      --outline-variant: rgba(148, 163, 184, 0.16);
+      --nav-glass: rgba(15, 20, 25, 0.78);
+      --mime-doc-bg: #192B3D;
+      --mime-doc-fg: #8CC4FF;
+      --mime-vid-bg: #381A24;
+      --mime-vid-fg: #FF9DB6;
+      --mime-apk-bg: #123027;
+      --mime-apk-fg: #63E3B6;
+      --mime-arc-bg: #332712;
+      --mime-arc-fg: #FFC86B;
+    }
+
+    [data-theme="air"] {
+      --bg: #F7F9FC;
+      --surface-low: #F2F5FA;
+      --surface: #EDF2F8;
+      --surface-high: #E2EAF3;
+      --surface-highest: #D9E2EC;
+      --primary: #0066B3;
+      --on-primary: #FFFFFF;
+      --primary-container: #D1E8FF;
+      --on-primary-container: #001D36;
+      --mint: #0D8A62;
+      --mint-container: #C5F8E2;
+      --error: #BA1A1A;
+      --text: #171C22;
+      --text-muted: #526071;
+      --outline-variant: rgba(23, 28, 34, 0.10);
+      --nav-glass: rgba(247, 249, 252, 0.82);
+      --mime-doc-bg: #E3EEF9;
+      --mime-doc-fg: #1D5B96;
+      --mime-vid-bg: #FCE7ED;
+      --mime-vid-fg: #A6294E;
+      --mime-apk-bg: #DDF5EE;
+      --mime-apk-fg: #0B7254;
+      --mime-arc-bg: #FDF0D5;
+      --mime-arc-fg: #9A6100;
+    }
+
+    /* Base Typography & Theme Transitions */
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      transition: background-color 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.35s ease;
+      overflow-x: hidden;
+    }
+
+    .tnum {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Stepped Tonal Surface Utilities */
+    .bg-canvas { background-color: var(--bg); }
+    .bg-surface-low { background-color: var(--surface-low); }
+    .bg-surface { background-color: var(--surface); }
+    .bg-surface-high { background-color: var(--surface-high); }
+    .bg-surface-highest { background-color: var(--surface-highest); }
+    .text-main { color: var(--text); }
+    .text-muted { color: var(--text-muted); }
+    .text-cerulean { color: var(--primary); }
+    .bg-cerulean { background-color: var(--primary); color: var(--on-primary); }
+    .bg-cerulean-container { background-color: var(--primary-container); color: var(--on-primary-container); }
+    .text-mint { color: var(--mint); }
+    .bg-mint { background-color: var(--mint); }
+    .border-subtle { border: 1px solid var(--outline-variant); }
+
+    /* Spring-Like Expressive Transitions */
+    .spring-morph {
+      transition:
+        border-radius 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+        transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.22s ease,
+        border-color 0.22s ease,
+        box-shadow 0.22s ease;
+    }
+
+    /* Scroll Reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.65s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Wavy Progress Indicator Animation */
+    @keyframes waveSlide {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-24px); }
+    }
+    .wavy-track {
+      animation: waveSlide 0.85s linear infinite;
+    }
+    .wavy-paused {
+      animation-play-state: paused;
+    }
+
+    /* Animated Data Packets in Architecture Pipeline */
+    @keyframes packetFlow {
+      0% { stroke-dashoffset: 48; }
+      100% { stroke-dashoffset: 0; }
+    }
+    .packet-line {
+      stroke-dasharray: 6 10;
+      animation: packetFlow 1.2s linear infinite;
+    }
+
+    /* Pulsing Vault Mint Dot */
+    @keyframes pulseMint {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 168, 0.55); }
+      50% { box-shadow: 0 0 0 7px rgba(74, 222, 168, 0); }
+    }
+    .mint-pulse {
+      animation: pulseMint 2.2s infinite;
+    }
+
+    /* Yuma Obsidian Scoped Glass */
+    .yuma-zone {
+      background-color: #05070A;
+      color: #F3F6FA;
+    }
+    .yuma-glass {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .yuma-glass-elevated {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    /* Hide Scrollbars Inside Phone Demo */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Custom Range Slider for Yuma Player */
+    input[type="range"].yuma-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.22);
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].yuma-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #6EC2FF;
+      cursor: pointer;
+      box-shadow: 0 0 0 4px rgba(110, 194, 255, 0.25);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#6EC2FF]/30">
+
+  <!-- =========================================================================
+       1. FLOATING GLASS NAVBAR
+       ========================================================================= -->
+  <header class="sticky top-0 z-50 px-4 pt-3 pb-2">
+    <nav
+      class="mx-auto max-w-6xl rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between border-subtle shadow-lg shadow-black/5"
+      style="background-color: var(--nav-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);"
+    >
+      <!-- Brand Mark -->
+      <a href="#" class="flex items-center gap-2.5 group">
+        <div class="w-9 h-9 rounded-xl bg-cerulean-container flex items-center justify-center spring-morph group-hover:scale-105">
+          <!-- Geometric Vault-Cube SVG Logo -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
+            <path d="M12 22V12" />
+            <path d="M12 12L3 7" />
+            <path d="M12 12l9-5" />
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold tracking-tight text-base sm:text-lg text-main">TeleBox</span>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-surface-high text-muted">
+            v1.0 • Open Source
+          </span>
+        </div>
+      </a>
+
+      <!-- Center Nav Links -->
+      <div class="hidden md:flex items-center gap-1 text-sm font-medium text-muted">
+        <a href="#demo" class="px-3.5 py-1.5 rounded-full hover:bg-surface-high hover:text-main transition-colors">Demo</a>
+        <a href="#architecture" class="px-3.5 py-1.5 rounded-full hover:bg-surface-high hover:text-main transition-colors">Architecture</a>
+        <a href="#features" class="px-3.5 py-1.5 rounded-full hover:bg-surface-high hover:text-main transition-colors">Features</a>
+        <a href="#yuma-player" class="px-3.5 py-1.5 rounded-full hover:bg-surface-high hover:text-main transition-colors">Yuma Player</a>
+        <a href="#security" class="px-3.5 py-1.5 rounded-full hover:bg-surface-high hover:text-main transition-colors">Security</a>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2">
+        <!-- Theme Toggle -->
+        <button
+          id="themeToggleBtn"
+          type="button"
+          title="Switch between Vault Slate & Vault Air"
+          class="flex items-center gap-1.5 px-3 py-2 rounded-full bg-surface-high hover:bg-surface-highest text-xs font-semibold text-main spring-morph cursor-pointer"
+        >
+          <span id="themeIcon" class="text-cerulean">
+            <!-- Moon icon default -->
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </span>
+          <span id="themeLabel" class="hidden sm:inline">Vault Slate</span>
+        </button>
+
+        <!-- GitHub Link -->
+        <a
+          href="https://github.com/RaeesRizwan09/TeleBox"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="p-2 sm:px-3.5 sm:py-2 rounded-full bg-surface-high hover:bg-surface-highest text-xs font-semibold text-main flex items-center gap-1.5 transition-colors"
+          aria-label="TeleBox on GitHub"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span class="hidden lg:inline">GitHub</span>
+        </a>
+
+        <!-- Primary CTA -->
+        <button
+          type="button"
+          onclick="openDownloadModal()"
+          class="px-4 py-2 rounded-full bg-cerulean text-xs sm:text-sm font-bold spring-morph hover:scale-[1.03] active:scale-95 cursor-pointer"
+        >
+          Download APK
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- =========================================================================
+       2. HERO SECTION ("The Product Is the Demo" + Multi-Layer Depth Parallax)
+       ========================================================================= -->
+  <section id="demo" class="relative pt-10 pb-20 lg:pt-16 lg:pb-28 px-4 sm:px-6 overflow-hidden">
+    <!-- Subtle Ambient Top Glow -->
+    <div
+      class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[420px] rounded-full blur-3xl opacity-20"
+      style="background: radial-gradient(circle, var(--primary) 0%, transparent 70%);"
+    ></div>
+
+    <div class="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+      <!-- Left Column: Copy & CTAs -->
+      <div class="lg:col-span-6 space-y-6 text-center lg:text-left">
+        <!-- Trust Eyebrow -->
+        <div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-surface border-subtle">
+          <span class="w-2 h-2 rounded-full bg-mint mint-pulse"></span>
+          <span class="text-xs font-mono font-medium text-muted">
+            Direct MTProto • Zero Third-Party Servers • Native Rust Core
+          </span>
+        </div>
+
+        <!-- Oversized H1 -->
+        <h1 class="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.06] text-main">
+          Your Telegram, engineered into a private
+          <span class="text-cerulean">120 FPS</span> cloud vault.
+        </h1>
+
+        <!-- Subheadline -->
+        <p class="text-base sm:text-lg text-muted leading-relaxed max-w-xl mx-auto lg:mx-0">
+          TeleBox turns your Telegram account into an unlimited, zero-subscription Android cloud drive. Powered by a local
+          <span class="font-mono text-sm text-main">Rust + Tokio + grammers</span> MTProto engine bridged via UniFFI to Jetpack Compose Material 3 Expressive and Media3.
+        </p>
+
+        <!-- Primary & Secondary CTAs -->
+        <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2">
+          <button
+            type="button"
+            onclick="openDownloadModal()"
+            class="w-full sm:w-auto px-7 py-3.5 rounded-full bg-cerulean font-bold text-sm sm:text-base flex items-center justify-center gap-2 spring-morph hover:scale-[1.03] active:scale-95 cursor-pointer"
+          >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            Download APK v1.0
+          </button>
+
+          <a
+            href="https://github.com/RaeesRizwan09/TeleBox"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="w-full sm:w-auto px-7 py-3.5 rounded-full bg-surface-high hover:bg-surface-highest text-main font-semibold text-sm sm:text-base flex items-center justify-center gap-2 spring-morph"
+          >
+            Explore on GitHub
+            <svg class="w-4 h-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M7 17L17 7M7 7h10v10" />
+            </svg>
+          </a>
+        </div>
+
+        <!-- Compact JetBrains Mono Spec Strip -->
+        <div class="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-x-3 gap-y-2 text-xs font-mono text-muted">
+          <span class="px-2.5 py-1 rounded-lg bg-surface-low text-main">Rust + Tokio</span>
+          <span>·</span>
+          <span class="px-2.5 py-1 rounded-lg bg-surface-low text-main">UniFFI</span>
+          <span>·</span>
+          <span class="px-2.5 py-1 rounded-lg bg-surface-low text-main">Compose M3 1.5</span>
+          <span>·</span>
+          <span class="px-2.5 py-1 rounded-lg bg-surface-low text-main">Media3</span>
+          <span>·</span>
+          <span class="px-2.5 py-1 rounded-lg bg-surface-low text-main">API 26–36</span>
+        </div>
+      </div>
+
+      <!-- Right Column: Interactive Layered Android Phone Demo with Multi-Layer Parallax -->
+      <div class="lg:col-span-6 flex justify-center relative" id="parallaxStage">
+        <div class="relative w-full max-w-[340px] sm:max-w-[360px]">
+
+          <!-- Floating Satellite Card 1: Top-Left Live MTProto Throughput -->
+          <div
+            data-parallax="18"
+            class="hidden sm:flex flex-col gap-1.5 absolute -left-14 top-10 z-30 w-52 p-3 rounded-2xl bg-surface-high border-subtle shadow-2xl shadow-black/25 pointer-events-none"
+          >
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="flex items-center gap-1.5 text-main font-semibold">
+                <span class="w-2 h-2 rounded-full bg-cerulean"></span>
+                MTProto Stream
+              </span>
+              <span id="heroSatSpeed" class="text-cerulean font-semibold tnum">11.4 MB/s</span>
+            </div>
+            <div class="flex items-center justify-between text-[10px] font-mono text-muted tnum">
+              <span id="heroSatChunk">Chunk 142/240</span>
+              <span>Tokio Async</span>
+            </div>
+            <!-- Animated Wavy Progress SVG -->
+            <div class="w-full h-2 overflow-hidden rounded-full bg-surface-highest relative">
+              <svg class="w-[140%] h-full wavy-track text-cerulean" viewBox="0 0 120 8" preserveAspectRatio="none">
+                <path d="M0 4 Q 6 0, 12 4 T 24 4 T 36 4 T 48 4 T 60 4 T 72 4 T 84 4 T 96 4 T 108 4 T 120 4" fill="none" stroke="currentColor" stroke-width="2.5" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Floating Satellite Card 2: Bottom-Right Vault Mint Trust Badge -->
+          <div
+            data-parallax="-14"
+            class="hidden sm:flex items-center gap-2.5 absolute -right-12 bottom-16 z-30 px-3.5 py-2.5 rounded-2xl bg-surface-high border-subtle shadow-2xl shadow-black/25 pointer-events-none"
+          >
+            <div class="w-8 h-8 rounded-xl flex items-center justify-center" style="background-color: var(--mint-container); color: var(--mint);">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-main">Zero Middleman</div>
+              <div class="text-[10px] font-mono text-mint">E2E Local Session</div>
+            </div>
+          </div>
+
+          <!-- Interactive Android Phone Frame -->
+          <div
+            data-parallax="6"
+            class="relative mx-auto w-[316px] sm:w-[332px] h-[640px] rounded-[42px] p-2.5 bg-[#0B0F14] border-[3px] border-[#2B3745] shadow-2xl shadow-black/50 flex flex-col"
+          >
+            <!-- Punch-hole camera & Status Bar -->
+            <div class="relative flex-1 rounded-[32px] overflow-hidden bg-canvas flex flex-col border border-white/5">
+              <!-- Android Status Bar -->
+              <div class="px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-mono text-muted shrink-0 z-10">
+                <span class="tnum font-semibold text-main">14:51</span>
+                <div class="w-3.5 h-3.5 rounded-full bg-black border border-white/10"></div>
+                <div class="flex items-center gap-1.5 text-[10px]">
+                  <span>5G</span>
+                  <span class="text-mint font-semibold">100%</span>
+                </div>
+              </div>
+
+              <!-- Interactive Phone Viewport -->
+              <div id="phoneViewport" class="relative flex-1 overflow-hidden flex flex-col">
+
+                <!-- TAB 1: VAULT -->
+                <div id="phoneTabVault" class="flex-1 flex flex-col overflow-hidden px-3 pt-1">
+                  <!-- Top Bar (Swaps to Selection Bar when items selected) -->
+                  <div id="phoneVaultHeader" class="flex items-center gap-2 mb-2.5 shrink-0">
+                    <div class="flex-1 h-9 rounded-full bg-surface px-3 flex items-center gap-2 text-xs text-muted">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />
+                      </svg>
+                      <span>Search vault...</span>
+                    </div>
+                    <button
+                      id="phoneLayoutToggle"
+                      type="button"
+                      onclick="togglePhoneVaultLayout()"
+                      title="Toggle Grid / List"
+                      class="w-9 h-9 rounded-full bg-surface flex items-center justify-center text-muted hover:text-main transition-colors cursor-pointer"
+                    >
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <!-- Selection Header (hidden until selected) -->
+                  <div id="phoneSelectionHeader" class="hidden items-center justify-between h-9 rounded-full bg-cerulean-container px-3 mb-2.5 shrink-0">
+                    <div class="flex items-center gap-2">
+                      <button type="button" onclick="clearPhoneSelection()" class="p-1 cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                      </button>
+                      <span id="phoneSelectedCount" class="text-xs font-bold tnum">1 selected</span>
+                    </div>
+                    <button type="button" onclick="selectAllPhoneVault()" class="text-[11px] font-semibold underline cursor-pointer">All</button>
+                  </div>
+
+                  <!-- MIME Filter Chips -->
+                  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 shrink-0" id="phoneMimeChips">
+                    <button type="button" onclick="setPhoneMimeFilter('ALL')" data-filter="ALL" class="mime-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-surface-high text-cerulean border border-[#6EC2FF]/40 cursor-pointer shrink-0">All</button>
+                    <button type="button" onclick="setPhoneMimeFilter('VIDEO')" data-filter="VIDEO" class="mime-chip px-3 py-1 rounded-full text-[11px] font-medium bg-surface-low text-muted cursor-pointer shrink-0">Videos</button>
+                    <button type="button" onclick="setPhoneMimeFilter('DOC')" data-filter="DOC" class="mime-chip px-3 py-1 rounded-full text-[11px] font-medium bg-surface-low text-muted cursor-pointer shrink-0">Docs</button>
+                    <button type="button" onclick="setPhoneMimeFilter('APK')" data-filter="APK" class="mime-chip px-3 py-1 rounded-full text-[11px] font-medium bg-surface-low text-muted cursor-pointer shrink-0">APKs</button>
+                  </div>
+
+                  <!-- Hint -->
+                  <div class="text-[10px] font-mono text-muted mb-2 flex items-center justify-between">
+                    <span>/Vault/Robotics</span>
+                    <span class="text-cerulean">Tap items to select</span>
+                  </div>
+
+                  <!-- Vault Items Container -->
+                  <div id="phoneVaultItems" class="flex-1 overflow-y-auto no-scrollbar pb-20 grid grid-cols-2 gap-2 content-start">
+                    <!-- Rendered via JS -->
+                  </div>
+
+                  <!-- M3 Expressive HorizontalFloatingToolbar (Springs up on selection) -->
+                  <div
+                    id="phoneFloatingToolbar"
+                    class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1.5 rounded-full bg-surface-highest border-subtle shadow-xl shadow-black/40 spring-morph translate-y-24 opacity-0 pointer-events-none"
+                  >
+                    <button type="button" onclick="phoneToast('Moved to folder')" class="p-2 rounded-full text-main hover:bg-surface-high cursor-pointer" title="Move">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>
+                    </button>
+                    <button type="button" onclick="phoneToast('Share sheet opened')" class="p-2 rounded-full text-main hover:bg-surface-high cursor-pointer" title="Share">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></svg>
+                    </button>
+                    <button type="button" onclick="phoneToast('Queued offline download')" class="px-4 py-2 rounded-full bg-cerulean flex items-center justify-center cursor-pointer" title="Download">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                    </button>
+                    <button type="button" onclick="phoneToast('Inspector: SHA-256 verified')" class="p-2 rounded-full text-main hover:bg-surface-high cursor-pointer" title="Info">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+                    </button>
+                    <button type="button" onclick="clearPhoneSelection(); phoneToast('Deleted from vault')" class="p-2 rounded-full text-[#FFB4AB] hover:bg-surface-high cursor-pointer" title="Delete">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- TAB 2: MEDIA TIMELINE -->
+                <div id="phoneTabMedia" class="hidden flex-1 flex-col overflow-hidden px-3 pt-1">
+                  <div class="flex items-center justify-between mb-2 shrink-0">
+                    <span class="font-bold text-base text-main">Media</span>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface text-muted">Tap Photo vs Video</span>
+                  </div>
+                  <div class="flex-1 overflow-y-auto no-scrollbar pb-6 space-y-3">
+                    <!-- Date Group: Today -->
+                    <div>
+                      <div class="flex items-center justify-between text-[11px] font-semibold text-muted mb-1.5">
+                        <span>Today</span><span class="font-mono">2</span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <!-- Photo Tile -->
+                        <button
+                          type="button"
+                          onclick="openPhoneYuma('photo')"
+                          class="relative aspect-[4/5] rounded-xl overflow-hidden group cursor-pointer text-left border border-white/10"
+                          style="background: linear-gradient(135deg, #102A43 0%, #0D8A62 60%, #1F2937 100%);"
+                        >
+                          <div class="absolute inset-0 flex items-center justify-center opacity-80">
+                            <svg class="w-10 h-10 text-white/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                              <rect x="3" y="3" width="18" height="18" rx="3" />
+                              <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
+                              <path d="M21 15l-5-5L5 21" />
+                            </svg>
+                          </div>
+                          <div class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-black/55 text-[9px] font-mono text-white">PHOTO</div>
+                          <div class="absolute bottom-2 right-2 w-2.5 h-2.5 rounded-full bg-[#4ADEA8] border border-black/50" title="Cached Offline"></div>
+                          <div class="absolute bottom-2 left-2 text-[10px] font-semibold text-white drop-shadow">TARS_Render.png</div>
+                        </button>
+
+                        <!-- Video Tile -->
+                        <button
+                          type="button"
+                          onclick="openPhoneYuma('video')"
+                          class="relative aspect-[4/5] rounded-xl overflow-hidden group cursor-pointer text-left border border-white/10"
+                          style="background: linear-gradient(145deg, #1E1B4B 0%, #0066B3 55%, #0F172A 100%);"
+                        >
+                          <div class="absolute inset-0 flex items-center justify-center">
+                            <div class="w-9 h-9 rounded-full bg-black/50 backdrop-blur flex items-center justify-center text-white">
+                              <svg class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+                            </div>
+                          </div>
+                          <div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-full bg-black/65 text-[9px] font-mono text-white flex items-center gap-1">
+                            <span>▶ 04:18</span>
+                          </div>
+                          <div class="absolute bottom-2 right-2 w-2.5 h-2.5 rounded-full bg-[#4ADEA8] border border-black/50"></div>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Date Group: Yesterday -->
+                    <div>
+                      <div class="flex items-center justify-between text-[11px] font-semibold text-muted mb-1.5">
+                        <span>Yesterday</span><span class="font-mono">2</span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onclick="openPhoneYuma('video')"
+                          class="relative aspect-square rounded-xl overflow-hidden cursor-pointer border border-white/10"
+                          style="background: linear-gradient(135deg, #3B0764 0%, #9D174D 100%);"
+                        >
+                          <div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-full bg-black/65 text-[9px] font-mono text-white">▶ 01:42</div>
+                        </button>
+                        <button
+                          type="button"
+                          onclick="openPhoneYuma('photo')"
+                          class="relative aspect-square rounded-xl overflow-hidden cursor-pointer border border-white/10"
+                          style="background: linear-gradient(135deg, #134E4A 0%, #0EA5E9 100%);"
+                        >
+                          <div class="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-black/55 text-[9px] font-mono text-white">PHOTO</div>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- TAB 3: TRANSFERS -->
+                <div id="phoneTabTransfers" class="hidden flex-1 flex-col overflow-hidden px-3 pt-1">
+                  <div class="flex items-center justify-between mb-2.5 shrink-0">
+                    <span class="font-bold text-base text-main">Transfers</span>
+                    <button
+                      id="phoneTransferPauseBtn"
+                      type="button"
+                      onclick="togglePhoneTransfers()"
+                      class="px-3 py-1 rounded-full bg-surface-high text-[11px] font-semibold text-cerulean cursor-pointer"
+                    >
+                      Pause All
+                    </button>
+                  </div>
+
+                  <!-- Live Throughput Card -->
+                  <div class="p-3 rounded-2xl bg-surface-high mb-2.5 shrink-0">
+                    <div class="text-[10px] font-mono text-muted">MTProto Live Throughput</div>
+                    <div class="flex items-baseline justify-between mt-0.5">
+                      <span id="phoneTransferSpeed" class="text-base font-bold font-mono text-cerulean tnum">11.4 MB/s</span>
+                      <span class="text-[10px] font-mono text-mint">2 active</span>
+                    </div>
+                  </div>
+
+                  <!-- Task List -->
+                  <div class="space-y-2 overflow-y-auto no-scrollbar">
+                    <div class="p-3 rounded-2xl bg-surface-low space-y-2">
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-main truncate pr-2">Night_Drone_4K.mp4</span>
+                        <span id="phoneTask1Pct" class="font-mono text-[11px] text-cerulean tnum">59%</span>
+                      </div>
+                      <div class="text-[10px] font-mono text-muted tnum" id="phoneTask1Meta">Chunk 142/240 • 710 MB / 1.2 GB</div>
+                      <div class="w-full h-1.5 rounded-full bg-surface-highest overflow-hidden">
+                        <div id="phoneTask1Bar" class="h-full bg-cerulean rounded-full transition-all duration-300" style="width: 59%;"></div>
+                      </div>
+                    </div>
+
+                    <div class="p-3 rounded-2xl bg-surface-low space-y-2">
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-main truncate pr-2">TeleBox_v1.0_arm64.apk</span>
+                        <span class="font-mono text-[11px] text-mint">Verified</span>
+                      </div>
+                      <div class="text-[10px] font-mono text-muted">18.4 MB • Cached Offline</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- PHONE OVERLAY: YUMA OBSIDIAN MODAL (Photo Lightbox OR Video Player) -->
+                <div
+                  id="phoneYumaOverlay"
+                  class="hidden absolute inset-0 z-40 yuma-zone flex-col justify-between p-3.5 transition-opacity"
+                >
+                  <!-- Ambient Radial Glow -->
+                  <div
+                    id="phoneYumaGlow"
+                    class="pointer-events-none absolute inset-0 opacity-45"
+                    style="background: radial-gradient(circle at 50% 45%, #6EC2FF 0%, transparent 65%);"
+                  ></div>
+
+                  <!-- Top Bar -->
+                  <div class="relative z-10 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onclick="closePhoneYuma()"
+                      class="w-8 h-8 rounded-full yuma-glass flex items-center justify-center text-white cursor-pointer"
+                    >
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+                    </button>
+                    <div class="flex-1 min-w-0">
+                      <div id="phoneYumaTitle" class="text-xs font-bold text-white truncate">TARS_Render.png</div>
+                      <div id="phoneYumaSubtitle" class="text-[10px] font-mono text-white/60">Yuma Photo Lightbox</div>
+                    </div>
+                    <button
+                      id="phoneYumaSpeedBtn"
+                      type="button"
+                      onclick="cyclePhoneVideoSpeed()"
+                      class="hidden px-2.5 py-1 rounded-full yuma-glass text-[10px] font-mono text-white cursor-pointer"
+                    >
+                      1x
+                    </button>
+                  </div>
+
+                  <!-- Center Canvas -->
+                  <div class="relative z-10 flex-1 flex items-center justify-center my-3">
+                    <!-- Photo Lightbox View -->
+                    <div
+                      id="phoneYumaPhotoBox"
+                      onclick="togglePhonePhotoZoom()"
+                      class="hidden w-full aspect-[4/5] rounded-2xl border border-white/15 flex flex-col items-center justify-center cursor-pointer spring-morph overflow-hidden relative"
+                      style="background: linear-gradient(135deg, #102A43 0%, #0D8A62 60%, #1F2937 100%);"
+                    >
+                      <svg class="w-16 h-16 text-white/85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
+                        <path d="M21 15l-5-5L5 21" />
+                      </svg>
+                      <span id="phoneZoomHint" class="mt-2 px-2.5 py-1 rounded-full bg-black/55 text-[10px] font-mono text-white">Tap to zoom 2.5x • Zero seekbar</span>
+                    </div>
+
+                    <!-- Video Player View -->
+                    <div id="phoneYumaVideoBox" class="hidden w-full flex-col items-center justify-center">
+                      <div class="flex items-center gap-4">
+                        <button type="button" onclick="phoneToast('-10s')" class="w-10 h-10 rounded-full yuma-glass flex items-center justify-center text-white text-[10px] font-mono cursor-pointer">-10</button>
+                        <button
+                          id="phoneYumaPlayBtn"
+                          type="button"
+                          onclick="togglePhoneVideoPlay()"
+                          class="w-14 h-14 rounded-full yuma-glass-elevated flex items-center justify-center text-white cursor-pointer"
+                        >
+                          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>
+                        </button>
+                        <button type="button" onclick="phoneToast('+10s')" class="w-10 h-10 rounded-full yuma-glass flex items-center justify-center text-white text-[10px] font-mono cursor-pointer">+10</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Bottom Seekbar (ONLY for Video) -->
+                  <div id="phoneYumaSeekDock" class="hidden relative z-10 p-3 rounded-2xl yuma-glass space-y-1.5">
+                    <input
+                      id="phoneVideoSlider"
+                      type="range"
+                      min="0"
+                      max="258"
+                      value="84"
+                      oninput="updatePhoneVideoTime(this.value)"
+                      class="w-full yuma-slider"
+                    />
+                    <div class="flex justify-between text-[10px] font-mono text-white/75 tnum">
+                      <span id="phoneVideoPos">01:24</span>
+                      <span>04:18</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Phone Mini Toast -->
+                <div
+                  id="phoneToastEl"
+                  class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-full bg-[#171F27] text-[#E2E8F0] border border-white/15 text-[11px] font-mono shadow-lg opacity-0 transition-opacity duration-200 whitespace-nowrap"
+                >
+                  Action
+                </div>
+              </div>
+
+              <!-- Phone Bottom Navigation Bar -->
+              <div class="px-3 py-2 bg-surface border-t border-white/5 flex items-center justify-around shrink-0 z-10">
+                <button type="button" onclick="switchPhoneTab('vault')" data-tab="vault" class="phone-nav-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-full bg-cerulean-container cursor-pointer">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>
+                  <span class="text-[10px] font-semibold">Vault</span>
+                </button>
+                <button type="button" onclick="switchPhoneTab('media')" data-tab="media" class="phone-nav-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-full text-muted cursor-pointer">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg>
+                  <span class="text-[10px] font-semibold">Media</span>
+                </button>
+                <button type="button" onclick="switchPhoneTab('transfers')" data-tab="transfers" class="phone-nav-btn relative flex flex-col items-center gap-0.5 px-4 py-1 rounded-full text-muted cursor-pointer">
+                  <span class="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-cerulean"></span>
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 15l5 5 5-5M7 9l5-5 5 5" /></svg>
+                  <span class="text-[10px] font-semibold">Transfers</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       3. ARCHITECTURAL TRUST PIPELINE SECTION (Zero-Server Proof)
+       ========================================================================= -->
+  <section id="architecture" class="py-20 px-4 sm:px-6 reveal">
+    <div class="mx-auto max-w-6xl space-y-10">
+      <div class="text-center max-w-2xl mx-auto space-y-3">
+        <span class="text-xs font-mono uppercase tracking-widest text-mint font-semibold">Zero-Server Architecture</span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-main">
+          Direct to Telegram DCs. Zero middlemen.
+        </h2>
+        <p class="text-muted text-sm sm:text-base">
+          Most Telegram cloud apps route your session through a hosted backend. TeleBox compiles the entire
+          <span class="font-mono text-main">grammers</span> MTProto stack natively into your Android APK.
+        </p>
+      </div>
+
+      <!-- Visual Interactive Node Diagram -->
+      <div class="rounded-3xl bg-surface p-6 sm:p-10 border-subtle space-y-8">
+        <div class="grid grid-cols-1 md:grid-cols-7 gap-4 items-center">
+          <!-- Node 1 -->
+          <div class="md:col-span-2 p-4 rounded-2xl bg-surface-high border-subtle text-center">
+            <div class="text-[11px] font-mono text-cerulean mb-1">ANDROID UI LAYER</div>
+            <div class="font-bold text-sm text-main">Kotlin + Jetpack Compose</div>
+            <div class="text-xs text-muted mt-1">M3 Expressive 1.5 • Media3</div>
+          </div>
+
+          <!-- Animated Connector 1 -->
+          <div class="hidden md:flex justify-center">
+            <svg class="w-full h-6 text-cerulean" viewBox="0 0 80 24">
+              <line x1="0" y1="12" x2="80" y2="12" stroke="currentColor" stroke-width="2.5" class="packet-line" />
+            </svg>
+          </div>
+
+          <!-- Node 2 -->
+          <div class="md:col-span-1 p-3.5 rounded-2xl bg-cerulean-container text-center">
+            <div class="text-[10px] font-mono font-bold">UniFFI</div>
+            <div class="text-[11px] font-semibold mt-0.5">Zero-Copy Bridge</div>
+          </div>
+
+          <!-- Animated Connector 2 -->
+          <div class="hidden md:flex justify-center">
+            <svg class="w-full h-6 text-mint" viewBox="0 0 80 24">
+              <line x1="0" y1="12" x2="80" y2="12" stroke="currentColor" stroke-width="2.5" class="packet-line" />
+            </svg>
+          </div>
+
+          <!-- Node 3 -->
+          <div class="md:col-span-2 p-4 rounded-2xl bg-surface-high border-subtle text-center relative">
+            <div class="text-[11px] font-mono text-mint mb-1">NATIVE ENGINE → DC</div>
+            <div class="font-bold text-sm text-main">Rust + Tokio + grammers</div>
+            <div class="text-xs text-muted mt-1">Direct MTProto → Telegram DCs</div>
+          </div>
+        </div>
+
+        <!-- Crossed-Out Ghost Node -->
+        <div class="flex justify-center">
+          <div class="inline-flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-surface-low border border-dashed border-red-400/35 text-xs font-mono text-muted">
+            <span class="w-5 h-5 rounded-full bg-red-500/15 text-red-400 flex items-center justify-center font-bold">✕</span>
+            <span class="line-through opacity-75">Middleman Backend Servers</span>
+            <span class="text-mint font-semibold no-underline">NONE — 0 bytes leave your direct session</span>
+          </div>
+        </div>
+
+        <!-- Interactive Comparison Tabs -->
+        <div class="pt-4 border-t border-white/5 space-y-5">
+          <div class="flex justify-center">
+            <div class="inline-flex p-1 rounded-full bg-surface-low border-subtle">
+              <button
+                id="archTabTelebox"
+                type="button"
+                onclick="setArchCompare('telebox')"
+                class="px-5 py-2 rounded-full text-xs sm:text-sm font-bold bg-cerulean spring-morph cursor-pointer"
+              >
+                TeleBox Local Engine
+              </button>
+              <button
+                id="archTabWrapper"
+                type="button"
+                onclick="setArchCompare('wrapper')"
+                class="px-5 py-2 rounded-full text-xs sm:text-sm font-semibold text-muted hover:text-main spring-morph cursor-pointer"
+              >
+                Traditional Cloud Wrappers
+              </button>
+            </div>
+          </div>
+
+          <div id="archCompareGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       4. ASYMMETRIC BENTO GRID 2.0 (Size-as-Hierarchy Feature Showcase)
+       ========================================================================= -->
+  <section id="features" class="py-20 px-4 sm:px-6 reveal">
+    <div class="mx-auto max-w-6xl space-y-10">
+      <div class="max-w-2xl space-y-3">
+        <span class="text-xs font-mono uppercase tracking-widest text-cerulean font-semibold">Engineered Details</span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-main">
+          Every millisecond accounted for.
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        <!-- CARD 1 (2-Col): Native Rust MTProto Streaming & Live Chunk Engine -->
+        <div class="lg:col-span-2 rounded-3xl bg-surface p-6 sm:p-8 border-subtle flex flex-col justify-between gap-6">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-high text-xs font-mono text-cerulean">
+              Rust + Tokio • Chunked Streaming
+            </div>
+            <h3 class="text-xl sm:text-2xl font-bold text-main">Native Rust MTProto Streaming & Live Chunk Engine</h3>
+            <p class="text-sm text-muted max-w-xl">
+              Large uploads and downloads stream asynchronously across Tokio workers with tabular <span class="font-mono text-main">MB/s</span> telemetry, instant pause/resume, and zero UI thread jank.
+            </p>
+          </div>
+
+          <!-- Interactive "Simulate 1.2 GB Upload" Mini-Widget -->
+          <div class="rounded-2xl bg-surface-low p-5 border-subtle space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-bold text-main">Robotics_Telemetry_4K.mkv</div>
+                <div id="simMeta" class="text-xs font-mono text-muted tnum mt-0.5">Chunk 0 / 240 • 0.0 MB / 1.2 GB</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="simSpeed" class="px-3 py-1 rounded-full bg-surface-high text-xs font-mono font-bold text-cerulean tnum">0.0 MB/s</span>
+                <button
+                  id="simToggleBtn"
+                  type="button"
+                  onclick="toggleUploadSim()"
+                  class="px-4 py-1.5 rounded-full bg-cerulean text-xs font-bold spring-morph hover:scale-105 cursor-pointer"
+                >
+                  Simulate 1.2 GB Upload
+                </button>
+              </div>
+            </div>
+
+            <!-- Wavy Progress Bar -->
+            <div class="w-full h-3 rounded-full bg-surface-highest overflow-hidden relative">
+              <div id="simFill" class="h-full overflow-hidden rounded-full transition-all duration-150" style="width: 0%;">
+                <svg id="simWaveSvg" class="w-[600px] h-full wavy-track wavy-paused text-cerulean" viewBox="0 0 600 12" preserveAspectRatio="none">
+                  <path d="M0 6 Q 6 1, 12 6 T 24 6 T 36 6 T 48 6 T 60 6 T 72 6 T 84 6 T 96 6 T 108 6 T 120 6 T 132 6 T 144 6 T 156 6 T 168 6 T 180 6 T 192 6 T 204 6 T 216 6 T 228 6 T 240 6 T 252 6 T 264 6 T 276 6 T 288 6 T 300 6 T 312 6 T 324 6 T 336 6 T 348 6 T 360 6 T 372 6 T 384 6 T 396 6 T 408 6 T 420 6 T 432 6 T 444 6 T 456 6 T 468 6 T 480 6 T 492 6 T 504 6 T 516 6 T 528 6 T 540 6 T 552 6 T 564 6 T 576 6 T 588 6 T 600 6" fill="none" stroke="currentColor" stroke-width="3.5" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 2 (1-Col): Yuma Spoiler Veil & Biometric Vault Lock -->
+        <div id="security" class="rounded-3xl bg-surface p-6 sm:p-8 border-subtle flex flex-col justify-between gap-5">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono" style="background-color: var(--mint-container); color: var(--mint);">
+              Biometric 1.4 • Spoiler Veil
+            </div>
+            <h3 class="text-xl font-bold text-main">Yuma Spoiler Veil & Biometric Lock</h3>
+            <p class="text-sm text-muted">
+              Sensitive 2FA hints and local MTProto session fingerprints stay masked behind an animated particle veil until tapped.
+            </p>
+          </div>
+
+          <!-- Interactive Working Yuma Spoiler Veil -->
+          <div
+            id="spoilerVeilBox"
+            onclick="toggleSpoilerVeil()"
+            class="relative rounded-2xl overflow-hidden bg-[#05070A] border border-white/15 p-4 cursor-pointer select-none group"
+          >
+            <!-- Underlying Sensitive Content -->
+            <div id="spoilerSecret" class="space-y-1 transition-all duration-300 blur-md opacity-40">
+              <div class="text-xs font-bold text-white">DC 4 (Amsterdam) • grammers MTProto</div>
+              <div class="text-[11px] font-mono text-[#6EC2FF] tnum">SHA256: 9F4C 2A10 E8B1 7D34</div>
+              <div class="text-[10px] font-mono text-[#4ADEA8]">Keystore: Encrypted on-device</div>
+            </div>
+
+            <!-- Animated Sparkling Particle Canvas Overlay -->
+            <div id="spoilerOverlay" class="absolute inset-0 bg-[#05070A]/75 flex items-center justify-center transition-opacity duration-300">
+              <canvas id="spoilerCanvas" class="absolute inset-0 w-full h-full"></canvas>
+              <div class="relative z-10 flex items-center gap-2 px-3 py-1.5 rounded-full yuma-glass text-xs font-medium text-white">
+                <svg class="w-3.5 h-3.5 text-[#6EC2FF]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
+                </svg>
+                <span>Tap to reveal session key</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 3 (1-Col): Dual-Register Material 3 Expressive -->
+        <div class="rounded-3xl bg-surface p-6 sm:p-8 border-subtle flex flex-col justify-between gap-5">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-high text-xs font-mono text-cerulean">
+              Compose M3 1.5.0
+            </div>
+            <h3 class="text-xl font-bold text-main">Dual-Register M3 Expressive</h3>
+            <p class="text-sm text-muted">
+              Stepped tonal containment replaces noisy 1dp dividers. Preview live palette tokens right here:
+            </p>
+          </div>
+
+          <!-- Live Mini Swatch Switcher -->
+          <div class="space-y-3">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="previewMiniSwatch('slate')" data-swatch="slate" class="mini-swatch p-2.5 rounded-2xl bg-surface-high border-2 border-[#6EC2FF] text-left spring-morph cursor-pointer">
+                <div class="flex gap-1 mb-2"><span class="w-3 h-3 rounded-full bg-[#0F1419] border border-white/20"></span><span class="w-3 h-3 rounded-full bg-[#6EC2FF]"></span></div>
+                <div class="text-[11px] font-bold text-main">Slate</div>
+              </button>
+              <button type="button" onclick="previewMiniSwatch('air')" data-swatch="air" class="mini-swatch p-2.5 rounded-2xl bg-surface-low border-2 border-transparent text-left spring-morph cursor-pointer">
+                <div class="flex gap-1 mb-2"><span class="w-3 h-3 rounded-full bg-[#F7F9FC] border border-black/15"></span><span class="w-3 h-3 rounded-full bg-[#0066B3]"></span></div>
+                <div class="text-[11px] font-bold text-main">Air</div>
+              </button>
+              <button type="button" onclick="previewMiniSwatch('monet')" data-swatch="monet" class="mini-swatch p-2.5 rounded-2xl bg-surface-low border-2 border-transparent text-left spring-morph cursor-pointer">
+                <div class="flex gap-1 mb-2"><span class="w-3 h-3 rounded-full bg-[#1F1A24] border border-white/20"></span><span class="w-3 h-3 rounded-full bg-[#D0BCFF]"></span></div>
+                <div class="text-[11px] font-bold text-main">Monet</div>
+              </button>
+            </div>
+            <div id="miniSwatchPreview" class="p-3 rounded-2xl flex items-center justify-between transition-colors duration-300" style="background-color: #212B36; color: #E2E8F0;">
+              <span class="text-xs font-semibold">Spring Corner Morph</span>
+              <span id="miniSwatchPill" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style="background-color: #6EC2FF; color: #00325A;">16dp → 24dp</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 4 (2-Col): Coil 3 Throttled Thumbnail Pipeline & Offline-First Cache -->
+        <div class="lg:col-span-2 rounded-3xl bg-surface p-6 sm:p-8 border-subtle flex flex-col justify-between gap-6">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-high text-xs font-mono text-mint">
+              Coil 3.7 • Semaphore(4) • Offline-First
+            </div>
+            <h3 class="text-xl sm:text-2xl font-bold text-main">Throttled Thumbnail Pipeline & Instant Video Covers</h3>
+            <p class="text-sm text-muted max-w-2xl">
+              Caps concurrent MTProto fetches to 4 lanes, coalesces duplicate in-flight requests, caches decoded thumbnails by persistent Telegram file ID, and extracts local video covers on API 26+ via <span class="font-mono text-main">MediaMetadataRetriever</span>.
+            </p>
+          </div>
+
+          <!-- Semaphore(4) Concurrency Lanes Visual -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-2xl bg-surface-low border-subtle space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="text-muted">Lane 01</span>
+                <span class="w-2 h-2 rounded-full bg-mint"></span>
+              </div>
+              <div class="text-xs font-bold text-main">DiskCache Hit</div>
+              <div class="text-[10px] font-mono text-mint">0.4 ms • RAM</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-surface-low border-subtle space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="text-muted">Lane 02</span>
+                <span class="w-2 h-2 rounded-full bg-cerulean"></span>
+              </div>
+              <div class="text-xs font-bold text-main">PhotoSize "m"</div>
+              <div class="text-[10px] font-mono text-cerulean">320px • 14 KB</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-surface-low border-subtle space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="text-muted">Lane 03</span>
+                <span class="w-2 h-2 rounded-full bg-cerulean"></span>
+              </div>
+              <div class="text-xs font-bold text-main">Doc.thumbs</div>
+              <div class="text-[10px] font-mono text-cerulean">Video Cover</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-surface-low border-subtle space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="text-muted">Lane 04</span>
+                <span class="w-2 h-2 rounded-full bg-mint"></span>
+              </div>
+              <div class="text-xs font-bold text-main">Local Frame</div>
+              <div class="text-[10px] font-mono text-mint">Cached Offline</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       5. FULL-BLEED "YUMA OBSIDIAN" IMMERSIVE SHOWCASE CHAPTER
+          (Always #05070A even in Vault Air Light Mode)
+       ========================================================================= -->
+  <section id="yuma-player" class="relative yuma-zone py-24 px-4 sm:px-6 overflow-hidden border-y border-white/10">
+    <!-- Adaptive Radial Ambient Artwork Bloom (Changes dynamically on click) -->
+    <div
+      id="yumaChapterBloom"
+      class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[560px] rounded-full blur-[120px] opacity-30 transition-all duration-700"
+      style="background: radial-gradient(circle, #6EC2FF 0%, transparent 65%);"
+    ></div>
+
+    <div class="relative z-10 mx-auto max-w-6xl space-y-10">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div class="space-y-3 max-w-2xl">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full yuma-glass text-xs font-mono text-[#6EC2FF]">
+            Register 2 • Yuma Obsidian
+          </span>
+          <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            Cinema-grade Media3 Player & Zero-Chrome Lightbox.
+          </h2>
+          <p class="text-sm sm:text-base text-white/70">
+            Notice how this section stays deep obsidian even in Vault Air light mode. TeleBox extracts adaptive colors via
+            <span class="font-mono text-white">AndroidX Palette</span>, applies hardware <span class="font-mono text-white">RenderEffect</span> blur on Android 12+, and falls back to a flat 60 FPS tonal scrim on API 26–30.
+          </p>
+        </div>
+
+        <!-- Curated Media Switcher Pills -->
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onclick="setYumaShowcase('video')"
+            data-yuma="video"
+            class="yuma-pick-btn px-4 py-2 rounded-full yuma-glass-elevated text-xs font-semibold text-white cursor-pointer spring-morph"
+          >
+            ▶ Night Drone 4K.mp4
+          </button>
+          <button
+            type="button"
+            onclick="setYumaShowcase('photo')"
+            data-yuma="photo"
+            class="yuma-pick-btn px-4 py-2 rounded-full yuma-glass text-xs font-semibold text-white/75 hover:text-white cursor-pointer spring-morph"
+          >
+            ◻ TARS_Chassis_Render.png
+          </button>
+          <button
+            type="button"
+            onclick="setYumaShowcase('audio')"
+            data-yuma="audio"
+            class="yuma-pick-btn px-4 py-2 rounded-full yuma-glass text-xs font-semibold text-white/75 hover:text-white cursor-pointer spring-morph"
+          >
+            ♪ Synth_Session_FLAC.flac
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Yuma Showcase Stage -->
+      <div class="rounded-[28px] yuma-glass p-4 sm:p-6 relative overflow-hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <!-- Main Visual Frame -->
+          <div class="lg:col-span-8">
+            <div
+              id="yumaStageFrame"
+              class="relative aspect-video rounded-2xl overflow-hidden border border-white/15 flex flex-col justify-between p-4 sm:p-5 transition-all duration-500"
+              style="background: linear-gradient(135deg, #0A192F 0%, #004A83 55%, #05070A 100%);"
+            >
+              <!-- Top Overlay -->
+              <div class="flex items-center justify-between gap-3 z-10">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-8 h-8 rounded-full yuma-glass flex items-center justify-center text-white text-xs">←</span>
+                  <div>
+                    <div id="yumaStageTitle" class="text-sm font-bold text-white">Night Drone 4K.mp4</div>
+                    <div id="yumaStageSub" class="text-[11px] font-mono text-white/65">Media3 ExoPlayer • Direct MTProto Stream</div>
+                  </div>
+                </div>
+                <span id="yumaStageBadge" class="px-3 py-1 rounded-full yuma-glass text-[11px] font-mono text-[#6EC2FF]">1.25x</span>
+              </div>
+
+              <!-- Center Zone (Gesture Zones for Video, Clean Zoom for Photo, Artwork for Audio) -->
+              <div id="yumaStageCenter" class="relative z-10 my-auto py-6">
+                <!-- Populated dynamically by JS -->
+              </div>
+
+              <!-- Bottom Seekbar (Hidden automatically in Photo Lightbox mode) -->
+              <div id="yumaStageSeek" class="z-10 p-3 rounded-2xl yuma-glass space-y-1.5">
+                <div class="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                  <div class="h-full w-2/5 rounded-full bg-[#6EC2FF]"></div>
+                </div>
+                <div class="flex justify-between text-[10px] font-mono text-white/70 tnum">
+                  <span>01:42</span>
+                  <span>04:18</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Spec Breakdown -->
+          <div class="lg:col-span-4 space-y-4">
+            <div class="p-4 rounded-2xl yuma-glass space-y-1.5">
+              <div class="text-xs font-mono text-[#6EC2FF]">ACTIVE REGISTER</div>
+              <div id="yumaSpecMode" class="text-base font-bold text-white">Video Player Mode</div>
+              <p id="yumaSpecDesc" class="text-xs text-white/70 leading-relaxed">
+                Three-zone vertical gestures: Left edge scrubs brightness, center drives velocity drag-to-dismiss, right edge adjusts volume. Seek commits only on release to protect MTProto bandwidth.
+              </p>
+            </div>
+
+            <div class="p-4 rounded-2xl yuma-glass space-y-2">
+              <div class="text-xs font-mono text-[#4ADEA8]">API 26–36 COMPATIBILITY</div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-white/70">Android 12+ (API 31+)</span>
+                <span class="font-mono text-white">RenderEffect Blur</span>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-white/70">Android 8–11 (API 26–30)</span>
+                <span class="font-mono text-white">Flat Tonal Scrim</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       6. COMPARISON STRIP & OPEN-SOURCE CTA FOOTER
+       ========================================================================= -->
+  <section class="py-20 px-4 sm:px-6 reveal">
+    <div class="mx-auto max-w-6xl space-y-14">
+      <!-- Why TeleBox Strip -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="p-5 rounded-2xl bg-surface border-subtle text-center space-y-1">
+          <div class="text-xl font-extrabold text-cerulean font-mono">∞ TB</div>
+          <div class="text-xs font-semibold text-main">Telegram Storage</div>
+        </div>
+        <div class="p-5 rounded-2xl bg-surface border-subtle text-center space-y-1">
+          <div class="text-xl font-extrabold text-mint font-mono">$0/mo</div>
+          <div class="text-xs font-semibold text-main">Zero Subscriptions</div>
+        </div>
+        <div class="p-5 rounded-2xl bg-surface border-subtle text-center space-y-1">
+          <div class="text-xl font-extrabold text-main font-mono">Rust</div>
+          <div class="text-xs font-semibold text-muted">Direct MTProto</div>
+        </div>
+        <div class="p-5 rounded-2xl bg-surface border-subtle text-center space-y-1">
+          <div class="text-xl font-extrabold text-main font-mono">120 FPS</div>
+          <div class="text-xs font-semibold text-muted">Native Compose</div>
+        </div>
+        <div class="col-span-2 md:col-span-1 p-5 rounded-2xl bg-surface border-subtle text-center space-y-1">
+          <div class="text-xl font-extrabold text-cerulean font-mono">MIT</div>
+          <div class="text-xs font-semibold text-main">Open Source</div>
+        </div>
+      </div>
+
+      <!-- Bottom Open-Source CTA Card -->
+      <div class="relative rounded-[32px] bg-surface p-8 sm:p-12 border-subtle overflow-hidden text-center space-y-6">
+        <div
+          class="pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[640px] h-[280px] rounded-full blur-3xl opacity-25"
+          style="background: radial-gradient(circle, var(--primary) 0%, var(--mint) 60%, transparent 100%);"
+        ></div>
+
+        <h2 class="relative z-10 text-3xl sm:text-4xl font-extrabold tracking-tight text-main max-w-2xl mx-auto">
+          Own your cloud. Build from source or grab the latest APK.
+        </h2>
+        <p class="relative z-10 text-sm sm:text-base text-muted max-w-xl mx-auto">
+          Inspect every line of the Rust MTProto bridge and Compose UI on GitHub. Bring your own Telegram API ID &amp; Hash and keep 100% control of your session.
+        </p>
+
+        <div class="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <a
+            href="https://github.com/RaeesRizwan09/TeleBox"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="w-full sm:w-auto px-7 py-3.5 rounded-full bg-cerulean font-bold text-sm sm:text-base spring-morph hover:scale-[1.03]"
+          >
+            Star &amp; Clone on GitHub
+          </a>
+          <button
+            type="button"
+            onclick="toggleBuildSnippet()"
+            class="w-full sm:w-auto px-7 py-3.5 rounded-full bg-surface-high hover:bg-surface-highest text-main font-semibold text-sm sm:text-base spring-morph cursor-pointer"
+          >
+            View Build Instructions
+          </button>
+        </div>
+
+        <!-- Toggleable Copyable Terminal Snippet -->
+        <div id="buildSnippetBox" class="hidden relative z-10 max-w-2xl mx-auto text-left pt-4">
+          <div class="rounded-2xl bg-[#05070A] border border-white/15 p-4 space-y-3">
+            <div class="flex items-center justify-between text-xs font-mono text-white/60">
+              <span>terminal — build from source</span>
+              <button
+                type="button"
+                onclick="copyText(document.getElementById('buildCmdText').innerText, 'Build commands copied!')"
+                class="px-3 py-1 rounded-full yuma-glass text-white hover:text-[#6EC2FF] cursor-pointer"
+              >
+                Copy
+              </button>
+            </div>
+            <pre id="buildCmdText" class="text-xs font-mono text-[#E2E8F0] overflow-x-auto leading-relaxed">git clone https://github.com/RaeesRizwan09/TeleBox.git
+cd TeleBox
+cargo build --release --target aarch64-linux-android
+./gradlew :androidApp:assembleRelease</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Minimal Footer -->
+  <footer class="py-8 px-4 sm:px-6 border-t border-white/5 text-center text-xs text-muted">
+    <div class="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-2 font-semibold text-main">
+        <span>TeleBox</span>
+        <span class="text-muted font-normal">• Engineered with Rust, Compose M3 Expressive &amp; Media3</span>
+      </div>
+      <a href="https://github.com/RaeesRizwan09/TeleBox" target="_blank" rel="noopener noreferrer" class="font-mono hover:text-cerulean transition-colors">
+        github.com/RaeesRizwan09/TeleBox
+      </a>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       DOWNLOAD APK / RELEASE MODAL
+       ========================================================================= -->
+  <div
+    id="downloadModal"
+    class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+    onclick="if(event.target === this) closeDownloadModal()"
+  >
+    <div class="w-full max-w-md rounded-3xl bg-surface p-6 sm:p-7 border-subtle shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-mono text-mint font-semibold">RELEASE v1.0.0 • ARM64-V8A</span>
+          <h3 class="text-xl font-extrabold text-main mt-0.5">Download TeleBox APK</h3>
+        </div>
+        <button type="button" onclick="closeDownloadModal()" class="w-9 h-9 rounded-full bg-surface-high flex items-center justify-center text-muted hover:text-main cursor-pointer">✕</button>
+      </div>
+
+      <p class="text-xs sm:text-sm text-muted leading-relaxed">
+        Grab the latest signed release directly from GitHub Releases or compile the Rust + Kotlin workspace locally. Requires Android 8.0+ (API 26–36) and your personal Telegram API ID &amp; Hash.
+      </p>
+
+      <!-- SHA-256 Checksum Box -->
+      <div class="p-3.5 rounded-2xl bg-surface-low border-subtle space-y-1.5">
+        <div class="flex items-center justify-between text-[11px] font-mono text-muted">
+          <span>SHA-256 Checksum</span>
+          <button
+            type="button"
+            onclick="copyText('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'SHA-256 copied!')"
+            class="text-cerulean hover:underline cursor-pointer"
+          >
+            Copy
+          </button>
+        </div>
+        <div class="text-[11px] font-mono text-main break-all">
+          e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <a
+          href="https://github.com/RaeesRizwan09/TeleBox/releases"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex-1 py-3 rounded-full bg-cerulean font-bold text-sm text-center"
+        >
+          Open GitHub Releases
+        </a>
+        <button
+          type="button"
+          onclick="closeDownloadModal()"
+          class="px-5 py-3 rounded-full bg-surface-high text-main font-semibold text-sm cursor-pointer"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Toast -->
+  <div
+    id="globalToast"
+    class="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-surface-highest text-main border-subtle text-xs font-mono shadow-xl opacity-0 transition-opacity duration-200"
+  >
+    Copied
+  </div>
+
+  <!-- =========================================================================
+       INTERACTIVE JAVASCRIPT
+       ========================================================================= -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. Live Site-Wide Theme Switcher (Vault Slate <-> Vault Air)
+    // -------------------------------------------------------------------------
+    const htmlEl = document.documentElement;
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    const themeLabel = document.getElementById('themeLabel');
+    const themeIcon = document.getElementById('themeIcon');
+
+    themeToggleBtn.addEventListener('click', () => {
+      const isSlate = htmlEl.getAttribute('data-theme') === 'slate';
+      const next = isSlate ? 'air' : 'slate';
+      htmlEl.setAttribute('data-theme', next);
+      themeLabel.textContent = next === 'slate' ? 'Vault Slate' : 'Vault Air';
+      themeIcon.innerHTML = next === 'slate'
+        ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>'
+        : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+    });
+
+    // -------------------------------------------------------------------------
+    // 2. Hero Multi-Layer Depth Parallax
+    // -------------------------------------------------------------------------
+    const parallaxStage = document.getElementById('parallaxStage');
+    const parallaxLayers = document.querySelectorAll('[data-parallax]');
+
+    if (parallaxStage && window.matchMedia('(pointer: fine)').matches) {
+      window.addEventListener('mousemove', (e) => {
+        const x = (e.clientX / window.innerWidth - 0.5) * 2;
+        const y = (e.clientY / window.innerHeight - 0.5) * 2;
+        parallaxLayers.forEach((el) => {
+          const depth = parseFloat(el.getAttribute('data-parallax')) || 0;
+          el.style.transform = `translate3d(${x * depth}px, ${y * depth}px, 0)`;
+        });
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Interactive Mini-TeleBox Android Phone Demo
+    // -------------------------------------------------------------------------
+    const phoneVaultData = [
+      { id: '1', name: 'Night_Drone_4K.mp4', size: '1.2 GB', type: 'VIDEO', offline: true },
+      { id: '2', name: 'TeleBox_v1.0.apk', size: '18.4 MB', type: 'APK', offline: true },
+      { id: '3', name: 'MTProto_Spec.pdf', size: '4.2 MB', type: 'DOC', offline: false },
+      { id: '4', name: 'TARS_Build_Log.mp4', size: '420 MB', type: 'VIDEO', offline: false },
+      { id: '5', name: 'Rust_UniFFI.pdf', size: '2.8 MB', type: 'DOC', offline: true },
+      { id: '6', name: 'ExoPlayer_Test.apk', size: '11.2 MB', type: 'APK', offline: false },
+    ];
+
+    let phoneLayout = 'grid';
+    let phoneMimeFilter = 'ALL';
+    const phoneSelected = new Set();
+
+    function renderPhoneVault() {
+      const container = document.getElementById('phoneVaultItems');
+      const filtered = phoneVaultData.filter((item) => phoneMimeFilter === 'ALL' || item.type === phoneMimeFilter);
+
+      container.className = phoneLayout === 'grid'
+        ? 'flex-1 overflow-y-auto no-scrollbar pb-20 grid grid-cols-2 gap-2 content-start'
+        : 'flex-1 overflow-y-auto no-scrollbar pb-20 flex flex-col gap-2';
+
+      container.innerHTML = filtered.map((item) => {
+        const sel = phoneSelected.has(item.id);
+        const mimeStyle = item.type === 'VIDEO'
+          ? 'background: var(--mime-vid-bg); color: var(--mime-vid-fg);'
+          : item.type === 'APK'
+          ? 'background: var(--mime-apk-bg); color: var(--mime-apk-fg);'
+          : 'background: var(--mime-doc-bg); color: var(--mime-doc-fg);';
+
+        const iconSvg = item.type === 'VIDEO'
+          ? '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>'
+          : item.type === 'APK'
+          ? '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
+          : '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+
+        const radius = sel ? 'rounded-[22px]' : 'rounded-[15px]';
+        const border = sel ? 'border-2 border-[#6EC2FF] bg-cerulean-container/40' : 'border border-transparent bg-surface-low';
+
+        if (phoneLayout === 'grid') {
+          return `
+            <button type="button" onclick="togglePhoneSelect('${item.id}')" class="spring-morph p-2 text-left ${radius} ${border} cursor-pointer">
+              <div class="relative aspect-[1.2] rounded-xl flex items-center justify-center mb-1.5" style="${mimeStyle}">
+                ${iconSvg}
+                ${sel ? '<span class="absolute top-1.5 left-1.5 w-4 h-4 rounded-full bg-cerulean flex items-center justify-center text-[9px] font-bold">✓</span>' : ''}
+                ${item.offline ? '<span class="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-mint border border-black/30"></span>' : ''}
+              </div>
+              <div class="text-[11px] font-semibold text-main truncate">${item.name}</div>
+              <div class="text-[9px] font-mono text-muted tnum">${item.size}</div>
+            </button>
+          `;
+        }
+
+        return `
+          <button type="button" onclick="togglePhoneSelect('${item.id}')" class="spring-morph px-2.5 py-2 flex items-center gap-2.5 text-left ${radius} ${border} cursor-pointer">
+            <div class="relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="${mimeStyle}">
+              ${iconSvg}
+              ${item.offline ? '<span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-mint border border-black/30"></span>' : ''}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-[11px] font-semibold text-main truncate">${item.name}</div>
+              <div class="text-[9px] font-mono text-muted tnum">${item.size}</div>
+            </div>
+            ${sel ? '<span class="w-4 h-4 rounded-full bg-cerulean flex items-center justify-center text-[9px] font-bold">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      updatePhoneSelectionChrome();
+    }
+
+    function togglePhoneSelect(id) {
+      if (phoneSelected.has(id)) phoneSelected.delete(id);
+      else phoneSelected.add(id);
+      renderPhoneVault();
+    }
+
+    function selectAllPhoneVault() {
+      phoneVaultData.forEach((i) => phoneSelected.add(i.id));
+      renderPhoneVault();
+    }
+
+    function clearPhoneSelection() {
+      phoneSelected.clear();
+      renderPhoneVault();
+    }
+
+    function updatePhoneSelectionChrome() {
+      const count = phoneSelected.size;
+      const normalHeader = document.getElementById('phoneVaultHeader');
+      const selHeader = document.getElementById('phoneSelectionHeader');
+      const toolbar = document.getElementById('phoneFloatingToolbar');
+      document.getElementById('phoneSelectedCount').textContent = `${count} selected`;
+
+      if (count > 0) {
+        normalHeader.classList.add('hidden');
+        selHeader.classList.remove('hidden');
+        selHeader.classList.add('flex');
+        toolbar.classList.remove('translate-y-24', 'opacity-0', 'pointer-events-none');
+      } else {
+        normalHeader.classList.remove('hidden');
+        selHeader.classList.add('hidden');
+        selHeader.classList.remove('flex');
+        toolbar.classList.add('translate-y-24', 'opacity-0', 'pointer-events-none');
+      }
+    }
+
+    function togglePhoneVaultLayout() {
+      phoneLayout = phoneLayout === 'grid' ? 'list' : 'grid';
+      renderPhoneVault();
+    }
+
+    function setPhoneMimeFilter(filter) {
+      phoneMimeFilter = filter;
+      document.querySelectorAll('.mime-chip').forEach((btn) => {
+        const active = btn.getAttribute('data-filter') === filter;
+        btn.className = active
+          ? 'mime-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-surface-high text-cerulean border border-[#6EC2FF]/40 cursor-pointer shrink-0'
+          : 'mime-chip px-3 py-1 rounded-full text-[11px] font-medium bg-surface-low text-muted cursor-pointer shrink-0';
+      });
+      renderPhoneVault();
+    }
+
+    function switchPhoneTab(tab) {
+      ['vault', 'media', 'transfers'].forEach((t) => {
+        const el = document.getElementById('phoneTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (t === tab) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      });
+
+      document.querySelectorAll('.phone-nav-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-tab') === tab;
+        btn.className = active
+          ? 'phone-nav-btn relative flex flex-col items-center gap-0.5 px-4 py-1 rounded-full bg-cerulean-container cursor-pointer'
+          : 'phone-nav-btn relative flex flex-col items-center gap-0.5 px-4 py-1 rounded-full text-muted cursor-pointer';
+      });
+    }
+
+    // Phone Yuma Overlay (Photo Lightbox vs Video Player)
+    let phonePhotoZoomed = false;
+    let phoneVideoPlaying = true;
+    const phoneSpeeds = ['1x', '1.25x', '1.5x'];
+    let phoneSpeedIdx = 0;
+
+    function openPhoneYuma(kind) {
+      const overlay = document.getElementById('phoneYumaOverlay');
+      const photoBox = document.getElementById('phoneYumaPhotoBox');
+      const videoBox = document.getElementById('phoneYumaVideoBox');
+      const seekDock = document.getElementById('phoneYumaSeekDock');
+      const speedBtn = document.getElementById('phoneYumaSpeedBtn');
+      const glow = document.getElementById('phoneYumaGlow');
+
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      phonePhotoZoomed = false;
+      photoBox.style.transform = 'scale(1)';
+
+      if (kind === 'photo') {
+        document.getElementById('phoneYumaTitle').textContent = 'TARS_Render.png';
+        document.getElementById('phoneYumaSubtitle').textContent = 'Yuma Photo Lightbox • Zero Seekbar';
+        glow.style.background = 'radial-gradient(circle at 50% 45%, #4ADEA8 0%, transparent 65%)';
+        photoBox.classList.remove('hidden');
+        videoBox.classList.add('hidden');
+        seekDock.classList.add('hidden');
+        speedBtn.classList.add('hidden');
+      } else {
+        document.getElementById('phoneYumaTitle').textContent = 'Night_Drone_4K.mp4';
+        document.getElementById('phoneYumaSubtitle').textContent = 'Media3 ExoPlayer • MTProto';
+        glow.style.background = 'radial-gradient(circle at 50% 45%, #6EC2FF 0%, transparent 65%)';
+        photoBox.classList.add('hidden');
+        videoBox.classList.remove('hidden');
+        videoBox.classList.add('flex');
+        seekDock.classList.remove('hidden');
+        speedBtn.classList.remove('hidden');
+      }
+    }
+
+    function closePhoneYuma() {
+      const overlay = document.getElementById('phoneYumaOverlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+    }
+
+    function togglePhonePhotoZoom() {
+      phonePhotoZoomed = !phonePhotoZoomed;
+      const box = document.getElementById('phoneYumaPhotoBox');
+      box.style.transform = phonePhotoZoomed ? 'scale(1.35)' : 'scale(1)';
+      document.getElementById('phoneZoomHint').textContent = phonePhotoZoomed
+        ? 'Zoomed 2.5x • Tap to reset'
+        : 'Tap to zoom 2.5x • Zero seekbar';
+    }
+
+    function togglePhoneVideoPlay() {
+      phoneVideoPlaying = !phoneVideoPlaying;
+      document.getElementById('phoneYumaPlayBtn').innerHTML = phoneVideoPlaying
+        ? '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></svg>'
+        : '<svg class="w-6 h-6 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>';
+    }
+
+    function cyclePhoneVideoSpeed() {
+      phoneSpeedIdx = (phoneSpeedIdx + 1) % phoneSpeeds.length;
+      document.getElementById('phoneYumaSpeedBtn').textContent = phoneSpeeds[phoneSpeedIdx];
+    }
+
+    function updatePhoneVideoTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      document.getElementById('phoneVideoPos').textContent = `${m}:${s}`;
+    }
+
+    // Phone Transfers Simulation
+    let phoneTransfersActive = true;
+    let phoneChunk = 142;
+
+    function togglePhoneTransfers() {
+      phoneTransfersActive = !phoneTransfersActive;
+      document.getElementById('phoneTransferPauseBtn').textContent = phoneTransfersActive ? 'Pause All' : 'Resume All';
+      if (!phoneTransfersActive) {
+        document.getElementById('phoneTransferSpeed').textContent = '0.0 MB/s';
+      }
+    }
+
+    setInterval(() => {
+      if (!phoneTransfersActive) return;
+      phoneChunk = phoneChunk >= 240 ? 24 : phoneChunk + 1;
+      const pct = Math.round((phoneChunk / 240) * 100);
+      const speed = (10.2 + Math.random() * 2.6).toFixed(1);
+      const mb = Math.round((phoneChunk / 240) * 1200);
+
+      document.getElementById('phoneTransferSpeed').textContent = `${speed} MB/s`;
+      document.getElementById('phoneTask1Pct').textContent = `${pct}%`;
+      document.getElementById('phoneTask1Meta').textContent = `Chunk ${phoneChunk}/240 • ${mb} MB / 1.2 GB`;
+      document.getElementById('phoneTask1Bar').style.width = `${pct}%`;
+
+      const satSpeed = document.getElementById('heroSatSpeed');
+      const satChunk = document.getElementById('heroSatChunk');
+      if (satSpeed) satSpeed.textContent = `${speed} MB/s`;
+      if (satChunk) satChunk.textContent = `Chunk ${phoneChunk}/240`;
+    }, 900);
+
+    let phoneToastTimer;
+    function phoneToast(msg) {
+      const el = document.getElementById('phoneToastEl');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(phoneToastTimer);
+      phoneToastTimer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+    }
+
+    renderPhoneVault();
+
+    // -------------------------------------------------------------------------
+    // 4. Architecture Comparison Tabs
+    // -------------------------------------------------------------------------
+    const archData = {
+      telebox: [
+        { k: 'Privacy', v: '100% Local Session', d: 'Your MTProto keys never leave your Android Keystore.' },
+        { k: 'Streaming', v: 'Direct DC Chunks', d: 'Rust + Tokio streams directly from Telegram Data Centers.' },
+        { k: 'API Keys', v: 'Bring Your Own', d: 'Configure your personal my.telegram.org API ID & Hash.' },
+        { k: 'Offline Cache', v: 'Coil 3 + Local Disk', d: 'Instant zero-latency playback with Vault Mint indicators.' },
+      ],
+      wrapper: [
+        { k: 'Privacy', v: 'Hosted Proxy Server', d: 'Third-party servers inspect or relay your bot/user tokens.' },
+        { k: 'Streaming', v: 'Double-Hop Bottleneck', d: 'Files download to a middleman server before reaching you.' },
+        { k: 'API Keys', v: 'Shared Rate Limits', d: 'One shared API key gets throttled across thousands of users.' },
+        { k: 'Offline Cache', v: 'Re-fetches Constantly', d: 'Slow WebView grids with no persistent file-ID caching.' },
+      ],
+    };
+
+    function setArchCompare(mode) {
+      const grid = document.getElementById('archCompareGrid');
+      const btnT = document.getElementById('archTabTelebox');
+      const btnW = document.getElementById('archTabWrapper');
+
+      if (mode === 'telebox') {
+        btnT.className = 'px-5 py-2 rounded-full text-xs sm:text-sm font-bold bg-cerulean spring-morph cursor-pointer';
+        btnW.className = 'px-5 py-2 rounded-full text-xs sm:text-sm font-semibold text-muted hover:text-main spring-morph cursor-pointer';
+      } else {
+        btnW.className = 'px-5 py-2 rounded-full text-xs sm:text-sm font-bold bg-cerulean spring-morph cursor-pointer';
+        btnT.className = 'px-5 py-2 rounded-full text-xs sm:text-sm font-semibold text-muted hover:text-main spring-morph cursor-pointer';
+      }
+
+      grid.innerHTML = archData[mode].map((c) => `
+        <div class="p-4 rounded-2xl bg-surface-low border-subtle space-y-1.5">
+          <div class="text-[11px] font-mono text-muted">${c.k}</div>
+          <div class="text-sm font-bold ${mode === 'telebox' ? 'text-mint' : 'text-main'}">${c.v}</div>
+          <p class="text-xs text-muted leading-relaxed">${c.d}</p>
+        </div>
+      `).join('');
+    }
+    setArchCompare('telebox');
+
+    // -------------------------------------------------------------------------
+    // 5. Bento Card 1: Interactive 1.2 GB Upload Simulator
+    // -------------------------------------------------------------------------
+    let simRunning = false;
+    let simChunk = 0;
+    let simTimer = null;
+
+    function toggleUploadSim() {
+      const btn = document.getElementById('simToggleBtn');
+      const wave = document.getElementById('simWaveSvg');
+
+      if (simRunning) {
+        simRunning = false;
+        clearInterval(simTimer);
+        btn.textContent = 'Resume Upload';
+        wave.classList.add('wavy-paused');
+        document.getElementById('simSpeed').textContent = '0.0 MB/s';
+        return;
+      }
+
+      if (simChunk >= 240) simChunk = 0;
+      simRunning = true;
+      btn.textContent = 'Pause Upload';
+      wave.classList.remove('wavy-paused');
+
+      simTimer = setInterval(() => {
+        simChunk = Math.min(240, simChunk + 4);
+        const pct = (simChunk / 240) * 100;
+        const mb = ((simChunk / 240) * 1200).toFixed(0);
+        const speed = (11.5 + Math.random() * 3.2).toFixed(1);
+
+        document.getElementById('simFill').style.width = `${pct}%`;
+        document.getElementById('simSpeed').textContent = `${speed} MB/s`;
+        document.getElementById('simMeta').textContent = `Chunk ${simChunk} / 240 • ${mb} MB / 1.2 GB`;
+
+        if (simChunk >= 240) {
+          simRunning = false;
+          clearInterval(simTimer);
+          wave.classList.add('wavy-paused');
+          btn.textContent = 'Simulate Again';
+          document.getElementById('simSpeed').textContent = 'Verified ✓';
+        }
+      }, 140);
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Bento Card 2: Interactive Yuma Spoiler Veil (Canvas Particles)
+    // -------------------------------------------------------------------------
+    let spoilerRevealed = false;
+    function toggleSpoilerVeil() {
+      spoilerRevealed = !spoilerRevealed;
+      const secret = document.getElementById('spoilerSecret');
+      const overlay = document.getElementById('spoilerOverlay');
+      if (spoilerRevealed) {
+        secret.classList.remove('blur-md', 'opacity-40');
+        overlay.classList.add('opacity-0', 'pointer-events-none');
+      } else {
+        secret.classList.add('blur-md', 'opacity-40');
+        overlay.classList.remove('opacity-0', 'pointer-events-none');
+      }
+    }
+
+    (function initSpoilerParticles() {
+      const canvas = document.getElementById('spoilerCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dots = Array.from({ length: 32 }, (_, i) => ({
+        x: ((i * 37 + 13) % 97) / 97,
+        y: ((i * 53 + 7) % 89) / 89,
+        phase: i * 0.7,
+      }));
+
+      function draw(t) {
+        const w = canvas.width = canvas.offsetWidth || 280;
+        const h = canvas.height = canvas.offsetHeight || 96;
+        ctx.clearRect(0, 0, w, h);
+        dots.forEach((d) => {
+          const alpha = 0.2 + 0.65 * ((Math.sin(t * 0.003 + d.phase) + 1) / 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(d.x * w, d.y * h, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
+
+    // -------------------------------------------------------------------------
+    // 7. Bento Card 3: Mini Swatch Switcher
+    // -------------------------------------------------------------------------
+    function previewMiniSwatch(key) {
+      const preview = document.getElementById('miniSwatchPreview');
+      const pill = document.getElementById('miniSwatchPill');
+      document.querySelectorAll('.mini-swatch').forEach((btn) => {
+        const active = btn.getAttribute('data-swatch') === key;
+        btn.style.borderColor = active ? 'var(--primary)' : 'transparent';
+        btn.style.borderRadius = active ? '22px' : '16px';
+      });
+      if (key === 'slate') {
+        preview.style.backgroundColor = '#212B36';
+        preview.style.color = '#E2E8F0';
+        pill.style.backgroundColor = '#6EC2FF';
+        pill.style.color = '#00325A';
+      } else if (key === 'air') {
+        preview.style.backgroundColor = '#E2EAF3';
+        preview.style.color = '#171C22';
+        pill.style.backgroundColor = '#0066B3';
+        pill.style.color = '#FFFFFF';
+      } else {
+        preview.style.backgroundColor = '#2B2235';
+        preview.style.color = '#F3E8FF';
+        pill.style.backgroundColor = '#D0BCFF';
+        pill.style.color = '#381E72';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Full-Bleed Yuma Obsidian Showcase Switcher
+    // -------------------------------------------------------------------------
+    function setYumaShowcase(mode) {
+      const bloom = document.getElementById('yumaChapterBloom');
+      const frame = document.getElementById('yumaStageFrame');
+      const title = document.getElementById('yumaStageTitle');
+      const sub = document.getElementById('yumaStageSub');
+      const badge = document.getElementById('yumaStageBadge');
+      const center = document.getElementById('yumaStageCenter');
+      const seek = document.getElementById('yumaStageSeek');
+      const specMode = document.getElementById('yumaSpecMode');
+      const specDesc = document.getElementById('yumaSpecDesc');
+
+      document.querySelectorAll('.yuma-pick-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-yuma') === mode;
+        btn.className = active
+          ? 'yuma-pick-btn px-4 py-2 rounded-full yuma-glass-elevated text-xs font-semibold text-white cursor-pointer spring-morph'
+          : 'yuma-pick-btn px-4 py-2 rounded-full yuma-glass text-xs font-semibold text-white/70 hover:text-white cursor-pointer spring-morph';
+      });
+
+      if (mode === 'video') {
+        bloom.style.background = 'radial-gradient(circle, #6EC2FF 0%, transparent 65%)';
+        frame.style.background = 'linear-gradient(135deg, #0A192F 0%, #004A83 55%, #05070A 100%)';
+        title.textContent = 'Night Drone 4K.mp4';
+        sub.textContent = 'Media3 ExoPlayer • Direct MTProto Stream';
+        badge.textContent = '1.25x';
+        badge.classList.remove('hidden');
+        seek.classList.remove('hidden');
+        specMode.textContent = 'Video Player Mode';
+        specDesc.textContent = 'Three-zone vertical gestures: Left edge scrubs brightness, center drives velocity drag-to-dismiss, right edge adjusts volume. Seek commits only on release to protect MTProto bandwidth.';
+        center.innerHTML = `
+          <div class="grid grid-cols-3 gap-2 text-center items-center">
+            <div class="p-3 rounded-2xl border border-dashed border-white/20 text-[10px] font-mono text-white/75">LEFT EDGE<br/><span class="text-[#6EC2FF]">Brightness</span></div>
+            <div class="flex flex-col items-center gap-2">
+              <div class="w-14 h-14 rounded-full yuma-glass-elevated flex items-center justify-center text-white">▶</div>
+              <span class="text-[10px] font-mono text-white/75">Drag Down to Dismiss</span>
+            </div>
+            <div class="p-3 rounded-2xl border border-dashed border-white/20 text-[10px] font-mono text-white/75">RIGHT EDGE<br/><span class="text-[#6EC2FF]">Volume</span></div>
+          </div>
+        `;
+      } else if (mode === 'photo') {
+        bloom.style.background = 'radial-gradient(circle, #4ADEA8 0%, transparent 65%)';
+        frame.style.background = 'linear-gradient(135deg, #062820 0%, #0D8A62 50%, #05070A 100%)';
+        title.textContent = 'TARS_Chassis_Render.png';
+        sub.textContent = 'Yuma Photo Lightbox • 4096 × 2304';
+        badge.classList.add('hidden');
+        seek.classList.add('hidden');
+        specMode.textContent = 'Zero-Chrome Photo Lightbox';
+        specDesc.textContent = 'Photos never mount ExoPlayer or show playback buttons. Supports smooth 2-finger pinch-to-zoom, 1x ↔ 2.5x double-tap zoom, and velocity drag-to-dismiss.';
+        center.innerHTML = `
+          <div class="flex flex-col items-center justify-center gap-3 py-4">
+            <div class="px-4 py-2 rounded-full yuma-glass text-xs font-mono text-[#4ADEA8]">Pinch &amp; Double-Tap Zoom • Zero Seekbar</div>
+          </div>
+        `;
+      } else {
+        bloom.style.background = 'radial-gradient(circle, #C084FC 0%, transparent 65%)';
+        frame.style.background = 'linear-gradient(135deg, #2E1065 0%, #581C87 55%, #05070A 100%)';
+        title.textContent = 'Synth_Session_FLAC.flac';
+        sub.textContent = 'Lossless Audio • 24-bit / 96 kHz';
+        badge.textContent = '1.0x';
+        badge.classList.remove('hidden');
+        seek.classList.remove('hidden');
+        specMode.textContent = 'Lossless Audio Stage';
+        specDesc.textContent = 'Extracts dominant album art tones via AndroidX Palette for a luminous ambient bloom while keeping controls persistently reachable.';
+        center.innerHTML = `
+          <div class="flex items-center justify-center gap-4">
+            <div class="w-16 h-16 rounded-2xl yuma-glass-elevated flex items-center justify-center text-2xl text-[#C084FC]">♪</div>
+            <div class="text-left">
+              <div class="text-sm font-bold text-white">Adaptive Palette Bloom</div>
+              <div class="text-xs font-mono text-white/65">HSL Clamped for #05070A</div>
+            </div>
+          </div>
+        `;
+      }
+    }
+    setYumaShowcase('video');
+
+    // -------------------------------------------------------------------------
+    // 9. Modals, Build Instructions & Clipboard Helper
+    // -------------------------------------------------------------------------
+    function openDownloadModal() {
+      document.getElementById('downloadModal').classList.remove('hidden');
+    }
+    function closeDownloadModal() {
+      document.getElementById('downloadModal').classList.add('hidden');
+    }
+    function toggleBuildSnippet() {
+      document.getElementById('buildSnippetBox').classList.toggle('hidden');
+    }
+
+    let globalToastTimer;
+    function showGlobalToast(msg) {
+      const el = document.getElementById('globalToast');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(globalToastTimer);
+      globalToastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2000);
+    }
+
+    function copyText(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showGlobalToast(successMsg);
+      } catch (e) {
+        showGlobalToast('Copy failed');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. Scroll Reveal Observer
+    // -------------------------------------------------------------------------
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+          }
+        });
+      },
+      { threshold: 0.12 }
+    );
+    document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+  </script>
+</body>
+</html>

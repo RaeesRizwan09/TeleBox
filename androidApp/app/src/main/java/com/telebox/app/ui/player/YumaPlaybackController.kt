@@ -61,12 +61,12 @@ class YumaPlaybackController(
         YumaPlayerUiState(
             title = item.title,
             subtitle = if (isVideo) "Telegram Vault • Video" else "Telegram Vault • Photo",
+            mediaKind = if (isVideo) YumaMediaKind.VIDEO else YumaMediaKind.PHOTO,
             isPlaying = false,
             isBuffering = isVideo,
             positionMs = 0L,
             durationMs = 0L,
             playbackSpeed = 1.0f,
-            isAudioOnly = !isVideo,
             isCachedOffline = item.syncState is FileSyncState.CachedOffline
         )
     )
@@ -217,7 +217,7 @@ class YumaPlaybackController(
                 AsyncImage(
                     model = TelegramThumbnailKey(
                         telegramFileId = item.id,
-                        preferredSizePx = 1080
+                        preferredSizePx = 1600
                     ),
                     contentDescription = item.title,
                     contentScale = ContentScale.Fit,

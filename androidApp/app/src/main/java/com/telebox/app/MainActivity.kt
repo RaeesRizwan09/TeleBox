@@ -17,6 +17,7 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -42,11 +43,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import com.telebox.app.data.preferences.TeleBoxPreferencesRepository
 import com.telebox.app.ui.auth.AuthEntryMode
 import com.telebox.app.ui.auth.TeleBoxAuthActions
@@ -417,11 +421,32 @@ class MainActivity : ComponentActivity() {
                     mediaThumbnailContent = { item -> TeleBoxMediaThumbnail(item = item) },
                     playerAmbientArtwork = { item -> TeleBoxAmbientArtwork(item = item) },
                     playerMediaContent = { item ->
-                        val controller = playerController
-                        if (controller != null) {
-                            controller.MediaSurface()
+                        if (item.isVideo) {
+                            val controller = playerController
+                            if (controller != null) {
+                                controller.MediaSurface()
+                            } else {
+                                TeleBoxMediaThumbnail(item = item)
+                            }
                         } else {
-                            TeleBoxMediaThumbnail(item = item)
+                            // Photos open in the zero-playback Yuma Obsidian Lightbox via Coil;
+                            // ExoPlayer is never mounted for still images.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AsyncImage(
+                                    model = TelegramThumbnailKey(
+                                        telegramFileId = item.id,
+                                        preferredSizePx = 1600
+                                    ),
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
                 )

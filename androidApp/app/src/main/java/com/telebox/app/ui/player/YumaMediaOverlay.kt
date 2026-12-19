@@ -10,6 +10,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -59,15 +63,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.telebox.app.ui.theme.TeleBoxNumericStyles
 import com.telebox.app.ui.theme.TeleBoxTheme
@@ -77,28 +85,38 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+enum class YumaMediaKind {
+    PHOTO,
+    VIDEO,
+    AUDIO
+}
+
 @Immutable
 data class YumaPlayerUiState(
     val title: String,
     val subtitle: String = "",
+    val mediaKind: YumaMediaKind = YumaMediaKind.VIDEO,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
-    val isAudioOnly: Boolean = false,
     val isCachedOffline: Boolean = false,
     val accentColor: Color = Color(0xFF6EC2FF)
-)
+) {
+    val isPhoto: Boolean get() = mediaKind == YumaMediaKind.PHOTO
+    val isAudioOnly: Boolean get() = mediaKind == YumaMediaKind.AUDIO
+    val isPlayableMedia: Boolean get() = mediaKind != YumaMediaKind.PHOTO
+}
 
 @Immutable
 data class YumaPlayerActions(
-    val onPlayPause: () -> Unit,
-    val onSeekTo: (Long) -> Unit,
-    val onSeekBy: (Long) -> Unit,
+    val onPlayPause: () -> Unit = {},
+    val onSeekTo: (Long) -> Unit = {},
+    val onSeekBy: (Long) -> Unit = {},
     val onDismiss: () -> Unit,
     val onDownloadOffline: () -> Unit,
-    val onCyclePlaybackSpeed: () -> Unit,
+    val onCyclePlaybackSpeed: () -> Unit = {},
     val onBrightnessDelta: (Float) -> Unit = {},
     val onVolumeDelta: (Float) -> Unit = {}
 )
@@ -113,10 +131,10 @@ private const val SEEK_STEP_MS = 10_000L
 private const val AUTO_HIDE_DELAY_MS = 3_500L
 
 /**
- * Full-screen Yuma Obsidian Media3 overlay.
+ * Full-screen Yuma Obsidian viewer & Media3 player overlay.
  *
- * Pass your Media3 PlayerView/PlayerSurface into [mediaContent], and optionally pass
- * an artwork/thumbnail composable into [ambientArtwork] for audio mode or letterboxing.
+ * - For [YumaMediaKind.PHOTO]: renders a clean lightbox with pinch/double-tap zoom and drag-to-dismiss.
+ * - For [YumaMediaKind.VIDEO] / [YumaMediaKind.AUDIO]: renders Media3 transport, speed pill, and seekbar.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -141,18 +159,29 @@ fun YumaMediaOverlay(
 
         val dragOffsetY = remember { Animatable(0f) }
 
+        // Photo lightbox zoom & pan state
+        val photoZoom = remember { Animatable(1f) }
+        var photoPan by remember { mutableStateOf(Offset.Zero) }
+
         BackHandler(onBack = actions.onDismiss)
 
+        // Reset zoom/pan cleanly if switching items
+        LaunchedEffect(state.title, state.mediaKind) {
+            photoZoom.snapTo(1f)
+            photoPan = Offset.Zero
+            dragOffsetY.snapTo(0f)
+        }
+
         // Sync slider with ExoPlayer position when user is not actively scrubbing
-        LaunchedEffect(state.positionMs, isScrubbing) {
-            if (!isScrubbing) {
+        LaunchedEffect(state.positionMs, isScrubbing, state.isPlayableMedia) {
+            if (state.isPlayableMedia && !isScrubbing) {
                 scrubPositionMs = state.positionMs.toFloat()
             }
         }
 
-        // Auto-hide controls cleanly during active video playback
-        LaunchedEffect(chromeVisible, state.isPlaying, isScrubbing, state.isAudioOnly) {
-            if (chromeVisible && state.isPlaying && !isScrubbing && !state.isAudioOnly) {
+        // Auto-hide controls cleanly during active video playback only
+        LaunchedEffect(chromeVisible, state.isPlaying, isScrubbing, state.mediaKind) {
+            if (state.mediaKind == YumaMediaKind.VIDEO && chromeVisible && state.isPlaying && !isScrubbing) {
                 delay(AUTO_HIDE_DELAY_MS)
                 chromeVisible = false
             }
@@ -171,6 +200,157 @@ fun YumaMediaOverlay(
         val backdropAlpha = 1f - (dismissProgress * 0.65f)
 
         val spatialSpring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+
+        val gestureModifier = if (state.isPhoto) {
+            // Photo Lightbox gestures: single tap = chrome, double tap = 1x/2.5x zoom,
+            // 2-finger pinch = zoom, 1-finger drag = pan (when zoomed) or dismiss (at 1x)
+            Modifier
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { chromeVisible = !chromeVisible },
+                        onDoubleTap = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                if (photoZoom.value > 1.1f) {
+                                    photoPan = Offset.Zero
+                                    photoZoom.animateTo(1f, animationSpec = spatialSpring)
+                                } else {
+                                    photoZoom.animateTo(2.5f, animationSpec = spatialSpring)
+                                }
+                            }
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val touchSlop = viewConfiguration.touchSlop
+                        var totalDragY = 0f
+                        var isDismissDragging = false
+                        var event: PointerEvent
+
+                        do {
+                            event = awaitPointerEvent()
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount >= 2) {
+                                val zoomDelta = event.calculateZoom()
+                                val panDelta = event.calculatePan()
+                                val nextZoom = (photoZoom.value * zoomDelta).coerceIn(1f, 4f)
+                                photoZoom.snapTo(nextZoom)
+                                photoPan = if (nextZoom > 1.02f) {
+                                    clampPhotoPan(photoPan + panDelta, nextZoom, size)
+                                } else {
+                                    Offset.Zero
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            } else if (pressedCount == 1) {
+                                val panDelta = event.calculatePan()
+                                if (photoZoom.value > 1.02f) {
+                                    photoPan = clampPhotoPan(photoPan + panDelta, photoZoom.value, size)
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                } else {
+                                    totalDragY += panDelta.y
+                                    if (!isDismissDragging && totalDragY > touchSlop && abs(panDelta.y) > abs(panDelta.x)) {
+                                        isDismissDragging = true
+                                    }
+                                    if (isDismissDragging) {
+                                        val next = (dragOffsetY.value + panDelta.y).coerceAtLeast(0f)
+                                        dragOffsetY.snapTo(next)
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        if (isDismissDragging) {
+                            if (dragOffsetY.value > dismissThresholdPx) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                actions.onDismiss()
+                            } else {
+                                scope.launch { dragOffsetY.animateTo(0f, animationSpec = spatialSpring) }
+                            }
+                        } else if (photoZoom.value <= 1.02f && photoPan != Offset.Zero) {
+                            photoPan = Offset.Zero
+                        }
+                    }
+                }
+        } else {
+            // Video & Audio Player gestures: tap = chrome, double tap = -10s / play-pause / +10s,
+            // vertical drag = brightness (left) / dismiss (center) / volume (right)
+            Modifier
+                .pointerInput(state.mediaKind) {
+                    detectTapGestures(
+                        onTap = { chromeVisible = !chromeVisible },
+                        onDoubleTap = { tapOffset ->
+                            val width = size.width.toFloat().coerceAtLeast(1f)
+                            when {
+                                tapOffset.x < width * 0.35f -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onSeekBy(-SEEK_STEP_MS)
+                                    seekHudLabel = "-10s"
+                                }
+                                tapOffset.x > width * 0.65f -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onSeekBy(SEEK_STEP_MS)
+                                    seekHudLabel = "+10s"
+                                }
+                                else -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onPlayPause()
+                                }
+                            }
+                        }
+                    )
+                }
+                .pointerInput(state.mediaKind) {
+                    var activeZone: VerticalGestureZone? = null
+                    detectVerticalDragGestures(
+                        onDragStart = { startOffset ->
+                            val ratioX = startOffset.x / size.width.toFloat().coerceAtLeast(1f)
+                            activeZone = when {
+                                ratioX < 0.25f -> VerticalGestureZone.BRIGHTNESS
+                                ratioX > 0.75f -> VerticalGestureZone.VOLUME
+                                else -> VerticalGestureZone.DISMISS
+                            }
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            when (activeZone) {
+                                VerticalGestureZone.BRIGHTNESS -> {
+                                    change.consume()
+                                    actions.onBrightnessDelta(-dragAmount / size.height.toFloat())
+                                }
+                                VerticalGestureZone.VOLUME -> {
+                                    change.consume()
+                                    actions.onVolumeDelta(-dragAmount / size.height.toFloat())
+                                }
+                                VerticalGestureZone.DISMISS -> {
+                                    change.consume()
+                                    scope.launch {
+                                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                        dragOffsetY.snapTo(next)
+                                    }
+                                }
+                                null -> Unit
+                            }
+                        },
+                        onDragEnd = {
+                            if (activeZone == VerticalGestureZone.DISMISS) {
+                                if (dragOffsetY.value > dismissThresholdPx) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onDismiss()
+                                } else {
+                                    scope.launch { dragOffsetY.animateTo(0f, animationSpec = spatialSpring) }
+                                }
+                            }
+                            activeZone = null
+                        },
+                        onDragCancel = {
+                            scope.launch { dragOffsetY.animateTo(0f, animationSpec = spatialSpring) }
+                            activeZone = null
+                        }
+                    )
+                }
+        }
 
         Box(
             modifier = modifier
@@ -193,101 +373,40 @@ fun YumaMediaOverlay(
                         scaleX = containerScale
                         scaleY = containerScale
                     }
-                    .pointerInput(state.isAudioOnly) {
-                        detectTapGestures(
-                            onTap = { chromeVisible = !chromeVisible },
-                            onDoubleTap = { tapOffset ->
-                                val width = size.width.toFloat().coerceAtLeast(1f)
-                                when {
-                                    tapOffset.x < width * 0.35f -> {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        actions.onSeekBy(-SEEK_STEP_MS)
-                                        seekHudLabel = "-10s"
-                                    }
-                                    tapOffset.x > width * 0.65f -> {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        actions.onSeekBy(SEEK_STEP_MS)
-                                        seekHudLabel = "+10s"
-                                    }
-                                    else -> {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        actions.onPlayPause()
-                                    }
-                                }
-                            }
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        var activeZone: VerticalGestureZone? = null
-                        detectVerticalDragGestures(
-                            onDragStart = { startOffset ->
-                                val ratioX = startOffset.x / size.width.toFloat().coerceAtLeast(1f)
-                                activeZone = when {
-                                    ratioX < 0.25f -> VerticalGestureZone.BRIGHTNESS
-                                    ratioX > 0.75f -> VerticalGestureZone.VOLUME
-                                    else -> VerticalGestureZone.DISMISS
-                                }
-                            },
-                            onVerticalDrag = { change, dragAmount ->
-                                when (activeZone) {
-                                    VerticalGestureZone.BRIGHTNESS -> {
-                                        change.consume()
-                                        // Upward drag increases brightness
-                                        actions.onBrightnessDelta(-dragAmount / size.height.toFloat())
-                                    }
-                                    VerticalGestureZone.VOLUME -> {
-                                        change.consume()
-                                        actions.onVolumeDelta(-dragAmount / size.height.toFloat())
-                                    }
-                                    VerticalGestureZone.DISMISS -> {
-                                        change.consume()
-                                        scope.launch {
-                                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                            dragOffsetY.snapTo(next)
-                                        }
-                                    }
-                                    null -> Unit
-                                }
-                            },
-                            onDragEnd = {
-                                if (activeZone == VerticalGestureZone.DISMISS) {
-                                    if (dragOffsetY.value > dismissThresholdPx) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        actions.onDismiss()
-                                    } else {
-                                        scope.launch {
-                                            dragOffsetY.animateTo(0f, animationSpec = spatialSpring)
-                                        }
-                                    }
-                                }
-                                activeZone = null
-                            },
-                            onDragCancel = {
-                                scope.launch {
-                                    dragOffsetY.animateTo(0f, animationSpec = spatialSpring)
-                                }
-                                activeZone = null
-                            }
-                        )
-                    }
+                    .then(gestureModifier)
             ) {
-                // Media3 video surface or album art centerpiece
-                mediaContent()
-
-                // Double-tap seek feedback pill
-                AnimatedVisibility(
-                    visible = seekHudLabel != null,
-                    modifier = Modifier.align(Alignment.Center),
-                    enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
-                    exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut()
+                // Media3 video surface OR zoomable photo lightbox content
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (state.isPhoto) {
+                                scaleX = photoZoom.value
+                                scaleY = photoZoom.value
+                                translationX = photoPan.x
+                                translationY = photoPan.y
+                            }
+                        }
                 ) {
-                    YumaGlassContainer(shape = CircleShape) {
-                        Text(
-                            text = seekHudLabel.orEmpty(),
-                            style = TeleBoxNumericStyles.selectionCounter,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                        )
+                    mediaContent()
+                }
+
+                // Double-tap seek feedback pill (video/audio only)
+                if (state.isPlayableMedia) {
+                    AnimatedVisibility(
+                        visible = seekHudLabel != null,
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
+                        exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut()
+                    ) {
+                        YumaGlassContainer(shape = CircleShape) {
+                            Text(
+                                text = seekHudLabel.orEmpty(),
+                                style = TeleBoxNumericStyles.selectionCounter,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
 
@@ -306,11 +425,11 @@ fun YumaMediaOverlay(
                                     0.0f to Color.Black.copy(alpha = 0.65f),
                                     0.25f to Color.Transparent,
                                     0.72f to Color.Transparent,
-                                    1.0f to Color.Black.copy(alpha = 0.78f)
+                                    1.0f to if (state.isPhoto) Color.Transparent else Color.Black.copy(alpha = 0.78f)
                                 )
                             )
                     ) {
-                        // Top bar
+                        // Top bar (hides speed chip automatically for photos)
                         YumaTopBar(
                             state = state,
                             actions = actions,
@@ -320,51 +439,51 @@ fun YumaMediaOverlay(
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         )
 
-                        // Center transport controls
-                        YumaCenterTransport(
-                            isPlaying = state.isPlaying,
-                            isBuffering = state.isBuffering,
-                            onPlayPause = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onPlayPause()
-                            },
-                            onSeekBackward = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onSeekBy(-SEEK_STEP_MS)
-                            },
-                            onSeekForward = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onSeekBy(SEEK_STEP_MS)
-                            },
-                            modifier = Modifier.align(Alignment.Center)
-                        )
+                        // Video & Audio ONLY: center transport + bottom seekbar
+                        if (state.isPlayableMedia) {
+                            YumaCenterTransport(
+                                isPlaying = state.isPlaying,
+                                isBuffering = state.isBuffering,
+                                onPlayPause = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onPlayPause()
+                                },
+                                onSeekBackward = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onSeekBy(-SEEK_STEP_MS)
+                                },
+                                onSeekForward = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onSeekBy(SEEK_STEP_MS)
+                                },
+                                modifier = Modifier.align(Alignment.Center)
+                            )
 
-                        // Bottom scrubber dock
-                        YumaBottomTimelineDock(
-                            positionMs = if (isScrubbing) scrubPositionMs.toLong() else state.positionMs,
-                            durationMs = state.durationMs,
-                            onValueChange = { nextMs ->
-                                isScrubbing = true
-                                scrubPositionMs = nextMs
-                                // Haptic detent every 5% of total duration
-                                if (state.durationMs > 0L) {
-                                    val bucket = ((nextMs / state.durationMs) * 20f).toInt()
-                                    if (bucket != lastHapticBucket) {
-                                        lastHapticBucket = bucket
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            YumaBottomTimelineDock(
+                                positionMs = if (isScrubbing) scrubPositionMs.toLong() else state.positionMs,
+                                durationMs = state.durationMs,
+                                onValueChange = { nextMs ->
+                                    isScrubbing = true
+                                    scrubPositionMs = nextMs
+                                    if (state.durationMs > 0L) {
+                                        val bucket = ((nextMs / state.durationMs) * 20f).toInt()
+                                        if (bucket != lastHapticBucket) {
+                                            lastHapticBucket = bucket
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
-                                }
-                            },
-                            onValueChangeFinished = {
-                                actions.onSeekTo(scrubPositionMs.toLong())
-                                isScrubbing = false
-                                lastHapticBucket = -1
-                            },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 16.dp)
-                        )
+                                },
+                                onValueChangeFinished = {
+                                    actions.onSeekTo(scrubPositionMs.toLong())
+                                    isScrubbing = false
+                                    lastHapticBucket = -1
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -372,11 +491,6 @@ fun YumaMediaOverlay(
     }
 }
 
-/**
- * Adaptive backdrop:
- * - Android 12+ (API 31+): Hardware RenderEffect blur over ambient artwork + accent bloom.
- * - Android 8-11 (API 26-30): Skips blur entirely and paints a flat-cost tonal scrim fallback.
- */
 @Composable
 private fun YumaAdaptiveBackdrop(
     accentColor: Color,
@@ -399,14 +513,12 @@ private fun YumaAdaptiveBackdrop(
             ) {
                 ambientArtwork()
             }
-            // Contrast lock over blurred artwork
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xA605070A))
             )
         } else {
-            // Fast 60 FPS fallback for API 26-30 (or when no artwork is provided)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -414,7 +526,6 @@ private fun YumaAdaptiveBackdrop(
             )
         }
 
-        // Subtle accent bloom shared across all API levels
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -440,7 +551,6 @@ private fun YumaGlassContainer(
     val extended = TeleBoxTheme.extendedColors
     val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    // Slightly higher opacity on API 26-30 keeps glass controls crisp without real backdrop blur
     val containerColor = when {
         !supportsBlur && elevated -> Color(0xD91A222C)
         !supportsBlur -> Color(0xCC121820)
@@ -472,7 +582,7 @@ private fun YumaTopBar(
             IconButton(onClick = actions.onDismiss) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Close player"
+                    contentDescription = "Close viewer"
                 )
             }
         }
@@ -496,28 +606,30 @@ private fun YumaTopBar(
             }
         }
 
-        // Playback speed glass pill (e.g., "1.25x")
-        YumaGlassContainer(shape = CircleShape) {
-            Surface(
-                onClick = actions.onCyclePlaybackSpeed,
-                color = Color.Transparent,
-                shape = CircleShape
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        // Only show playback speed control for videos & audio
+        if (state.isPlayableMedia) {
+            YumaGlassContainer(shape = CircleShape) {
+                Surface(
+                    onClick = actions.onCyclePlaybackSpeed,
+                    color = Color.Transparent,
+                    shape = CircleShape
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Speed,
-                        contentDescription = "Playback speed",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${trimTrailingZero(state.playbackSpeed)}x",
-                        style = TeleBoxNumericStyles.transferThroughput,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Speed,
+                            contentDescription = "Playback speed",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${trimTrailingZero(state.playbackSpeed)}x",
+                            style = TeleBoxNumericStyles.transferThroughput,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
@@ -656,6 +768,16 @@ private fun YumaBottomTimelineDock(
             }
         }
     }
+}
+
+private fun clampPhotoPan(offset: Offset, zoom: Float, size: IntSize): Offset {
+    if (zoom <= 1f) return Offset.Zero
+    val maxX = (size.width * (zoom - 1f)) / 2f
+    val maxY = (size.height * (zoom - 1f)) / 2f
+    return Offset(
+        x = offset.x.coerceIn(-maxX, maxX),
+        y = offset.y.coerceIn(-maxY, maxY)
+    )
 }
 
 private fun formatDurationMs(ms: Long): String {

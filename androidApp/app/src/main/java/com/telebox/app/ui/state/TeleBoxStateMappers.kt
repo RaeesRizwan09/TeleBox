@@ -64,6 +64,22 @@ object TeleBoxStateMappers {
     private val inspectorDateFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy • HH:mm", Locale.US)
     private val monthYearFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
 
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif")
+    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "mov", "webm", "avi", "m4v", "3gp", "ts")
+
+    private fun isImageNode(mimeType: String, fileName: String): Boolean {
+        val mime = mimeType.lowercase(Locale.US).trim()
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        return mime.startsWith("image/") || ext in IMAGE_EXTENSIONS
+    }
+
+    private fun isVideoNode(mimeType: String, fileName: String): Boolean {
+        val mime = mimeType.lowercase(Locale.US).trim()
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        if (mime.startsWith("image/") || ext in IMAGE_EXTENSIONS) return false
+        return mime.startsWith("video/") || ext in VIDEO_EXTENSIONS
+    }
+
     fun mapVaultFile(
         node: RawRustVaultNode,
         activeTransferByFileId: Map<String, RawRustTransferProgress>,
@@ -122,7 +138,7 @@ object TeleBoxStateMappers {
         val yesterday = today.minusDays(1)
 
         val mediaNodes = nodes
-            .filter { !it.isFolder && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) }
+            .filter { !it.isFolder && (isImageNode(it.mimeType, it.name) || isVideoNode(it.mimeType, it.name)) }
             .sortedByDescending { it.uploadedEpochSec }
 
         val grouped = LinkedHashMap<String, Pair<String, MutableList<MediaTimelineItem>>>()
@@ -141,7 +157,7 @@ object TeleBoxStateMappers {
                 1f
             }
 
-            val isVideo = node.mimeType.startsWith("video/")
+            val isVideo = isVideoNode(node.mimeType, node.name)
             val item = MediaTimelineItem(
                 id = node.id,
                 title = node.name,
@@ -247,8 +263,8 @@ object TeleBoxStateMappers {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
 
         return when {
-            mime.startsWith("image/") -> VaultFileType.IMAGE
-            mime.startsWith("video/") -> VaultFileType.VIDEO
+            isImageNode(mimeType, fileName) -> VaultFileType.IMAGE
+            isVideoNode(mimeType, fileName) -> VaultFileType.VIDEO
             mime.startsWith("audio/") -> VaultFileType.AUDIO
             mime == "application/vnd.android.package-archive" || ext == "apk" || ext == "apks" -> VaultFileType.APK
             ext in setOf("zip", "rar", "7z", "tar", "gz", "xz") || mime.contains("zip") || mime.contains("archive") -> {

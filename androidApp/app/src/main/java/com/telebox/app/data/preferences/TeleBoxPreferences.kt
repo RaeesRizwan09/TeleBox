@@ -28,7 +28,9 @@ data class TeleBoxUserPreferences(
     val cacheLimit: CacheLimitPreset = CacheLimitPreset.GB_2,
     val isBiometricLockEnabled: Boolean = false,
     val vaultLayoutMode: VaultLayoutMode = VaultLayoutMode.GRID,
-    val vaultSortOrder: VaultSortOrder = VaultSortOrder.DATE_DESC
+    val vaultSortOrder: VaultSortOrder = VaultSortOrder.DATE_DESC,
+    val telegramApiId: String = "",
+    val telegramApiHash: String = ""
 )
 
 class TeleBoxPreferencesRepository(
@@ -40,6 +42,8 @@ class TeleBoxPreferencesRepository(
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock_enabled")
         val VAULT_LAYOUT = stringPreferencesKey("vault_layout_mode")
         val VAULT_SORT = stringPreferencesKey("vault_sort_order")
+        val TELEGRAM_API_ID = stringPreferencesKey("telegram_api_id")
+        val TELEGRAM_API_HASH = stringPreferencesKey("telegram_api_hash")
     }
 
     val preferencesFlow: Flow<TeleBoxUserPreferences> = context.teleBoxDataStore.data
@@ -52,7 +56,9 @@ class TeleBoxPreferencesRepository(
                 cacheLimit = prefs[Keys.CACHE_LIMIT].toEnumOrDefault(CacheLimitPreset.GB_2),
                 isBiometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
                 vaultLayoutMode = prefs[Keys.VAULT_LAYOUT].toEnumOrDefault(VaultLayoutMode.GRID),
-                vaultSortOrder = prefs[Keys.VAULT_SORT].toEnumOrDefault(VaultSortOrder.DATE_DESC)
+                vaultSortOrder = prefs[Keys.VAULT_SORT].toEnumOrDefault(VaultSortOrder.DATE_DESC),
+                telegramApiId = prefs[Keys.TELEGRAM_API_ID].orEmpty(),
+                telegramApiHash = prefs[Keys.TELEGRAM_API_HASH].orEmpty()
             )
         }
 
@@ -74,6 +80,13 @@ class TeleBoxPreferencesRepository(
 
     suspend fun setVaultSortOrder(order: VaultSortOrder) {
         context.teleBoxDataStore.edit { it[Keys.VAULT_SORT] = order.name }
+    }
+
+    suspend fun setTelegramApiCredentials(apiId: String, apiHash: String) {
+        context.teleBoxDataStore.edit { prefs ->
+            prefs[Keys.TELEGRAM_API_ID] = apiId.trim()
+            prefs[Keys.TELEGRAM_API_HASH] = apiHash.trim()
+        }
     }
 
     private inline fun <reified T : Enum<T>> String?.toEnumOrDefault(default: T): T {

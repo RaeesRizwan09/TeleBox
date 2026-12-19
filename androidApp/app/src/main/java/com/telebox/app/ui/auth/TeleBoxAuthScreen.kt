@@ -38,7 +38,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -73,6 +75,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -88,11 +91,17 @@ enum class AuthEntryMode { QR, PHONE }
 
 @Immutable
 sealed interface TeleBoxAuthStep {
+    data class ApiCredentials(
+        val apiId: String = "",
+        val apiHash: String = ""
+    ) : TeleBoxAuthStep
+
     data class Entry(
         val mode: AuthEntryMode = AuthEntryMode.QR,
         val phoneNumber: String = "",
         val qrExpiresInSeconds: Int? = null,
-        val isQrExpired: Boolean = false
+        val isQrExpired: Boolean = false,
+        val configuredApiIdPreview: String = ""
     ) : TeleBoxAuthStep
 
     data class OtpChallenge(
@@ -116,6 +125,10 @@ data class TeleBoxAuthUiState(
 
 @Immutable
 data class TeleBoxAuthActions(
+    val onApiIdChange: (String) -> Unit,
+    val onApiHashChange: (String) -> Unit,
+    val onSaveApiCredentials: () -> Unit,
+    val onEditApiCredentials: () -> Unit,
     val onSelectMode: (AuthEntryMode) -> Unit,
     val onPhoneChange: (String) -> Unit,
     val onSubmitPhone: () -> Unit,
@@ -135,7 +148,8 @@ fun TeleBoxAuthScreen(
     modifier: Modifier = Modifier,
     qrCodeContent: @Composable () -> Unit
 ) {
-    val canStepBack = state.step !is TeleBoxAuthStep.Entry
+    val canStepBack = state.step is TeleBoxAuthStep.OtpChallenge ||
+        state.step is TeleBoxAuthStep.TwoFactorChallenge
     BackHandler(enabled = canStepBack, onBack = actions.onBackToEntry)
 
     // Hoisted out of AnimatedContent's non-composable transitionSpec lambda
@@ -212,6 +226,12 @@ fun TeleBoxAuthScreen(
                         label = "auth_step_transition"
                     ) { step ->
                         when (step) {
+                            is TeleBoxAuthStep.ApiCredentials -> AuthApiCredentialsContent(
+                                step = step,
+                                isSubmitting = state.isSubmitting,
+                                actions = actions
+                            )
+
                             is TeleBoxAuthStep.Entry -> AuthEntryContent(
                                 step = step,
                                 isSubmitting = state.isSubmitting,
@@ -249,6 +269,132 @@ fun TeleBoxAuthScreen(
 
             // Zero-server MTProto trust banner
             ZeroServerTrustBanner(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AuthApiCredentialsContent(
+    step: TeleBoxAuthStep.ApiCredentials,
+    isSubmitting: Boolean,
+    actions: TeleBoxAuthActions
+) {
+    val uriHandler = LocalUriHandler.current
+    var showHash by rememberSaveable { mutableStateOf(false) }
+
+    val cleanId = step.apiId.trim()
+    val cleanHash = step.apiHash.trim()
+    val isValid = cleanId.toIntOrNull() != null && cleanHash.length >= 16
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = "Telegram API Credentials",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Enter your personal API ID and API Hash from my.telegram.org to initialize the local MTProto engine.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Direct shortcut to my.telegram.org
+        Surface(
+            onClick = { uriHandler.openUri("https://my.telegram.org") },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Get keys at my.telegram.org",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = step.apiId,
+            onValueChange = { input -> actions.onApiIdChange(input.filter(Char::isDigit)) },
+            label = { Text("API ID") },
+            placeholder = { Text("e.g., 12345678") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Next
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = step.apiHash,
+            onValueChange = { input -> actions.onApiHashChange(input.trim()) },
+            label = { Text("API Hash") },
+            placeholder = { Text("32-character hex hash") },
+            singleLine = true,
+            visualTransformation = if (showHash) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { showHash = !showHash }) {
+                    Icon(
+                        imageVector = if (showHash) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (showHash) "Hide API Hash" else "Show API Hash"
+                    )
+                }
+            },
+            textStyle = TeleBoxNumericStyles.transferThroughput,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = { if (isValid && !isSubmitting) actions.onSaveApiCredentials() }
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Button(
+            onClick = actions.onSaveApiCredentials,
+            enabled = !isSubmitting && isValid,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            if (isSubmitting) {
+                LoadingIndicator(
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            } else {
+                Text("Save & Continue")
+            }
         }
     }
 }
@@ -399,6 +545,23 @@ private fun AuthEntryContent(
                     }
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        TextButton(onClick = actions.onEditApiCredentials) {
+            Icon(
+                imageVector = Icons.Outlined.Key,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            val label = if (step.configuredApiIdPreview.isNotBlank()) {
+                "API ID ${step.configuredApiIdPreview} • Edit"
+            } else {
+                "Configure API ID & Hash"
+            }
+            Text(text = label, style = MaterialTheme.typography.labelMedium)
         }
     }
 }

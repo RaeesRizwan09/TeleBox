@@ -249,6 +249,10 @@ class MainActivity : ComponentActivity() {
             )
 
             val authActions = TeleBoxAuthActions(
+                onApiIdChange = viewModel::updateApiId,
+                onApiHashChange = viewModel::updateApiHash,
+                onSaveApiCredentials = viewModel::saveApiCredentials,
+                onEditApiCredentials = viewModel::openEditApiCredentials,
                 onSelectMode = viewModel::selectAuthMode,
                 onPhoneChange = viewModel::updateAuthPhone,
                 onSubmitPhone = viewModel::submitPhoneForOtp,

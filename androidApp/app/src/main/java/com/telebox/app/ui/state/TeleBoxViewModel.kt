@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
@@ -64,6 +65,7 @@ interface TeleBoxRustBridge {
     val localStorageSummaryFlow: Flow<LocalStorageSummary>
 
     // Auth
+    suspend fun configureApiCredentials(apiId: Int, apiHash: String)
     suspend fun refreshQrLogin()
     suspend fun requestPhoneOtp(phoneNumber: String)
     suspend fun submitOtpCode(code: String): AuthSubmitOutcome
@@ -125,7 +127,9 @@ class TeleBoxViewModel(
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
-    private val _authState = MutableStateFlow(TeleBoxAuthUiState())
+    private val _authState = MutableStateFlow(
+        TeleBoxAuthUiState(step = TeleBoxAuthStep.ApiCredentials())
+    )
     val authState: StateFlow<TeleBoxAuthUiState> = _authState.asStateFlow()
 
     private val _vaultControls = MutableStateFlow(VaultControlsState())
@@ -297,6 +301,22 @@ class TeleBoxViewModel(
         )
 
     init {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferencesFlow.first()
+            val savedId = prefs.telegramApiId.toIntOrNull()
+            if (savedId != null && prefs.telegramApiHash.isNotBlank()) {
+                runCatching {
+                    rustBridge.configureApiCredentials(savedId, prefs.telegramApiHash)
+                }.onSuccess {
+                    _authState.value = TeleBoxAuthUiState(
+                        step = TeleBoxAuthStep.Entry(
+                            configuredApiIdPreview = maskApiId(prefs.telegramApiId)
+                        )
+                    )
+                }
+            }
+        }
+
         // Reload the root vault whenever authentication is established / restored.
         viewModelScope.launch {
             isAuthenticated.collectLatest { authed ->
@@ -322,6 +342,66 @@ class TeleBoxViewModel(
     // ========================================================================
     // Auth Actions
     // ========================================================================
+    fun updateApiId(apiId: String) {
+        _authState.update { current ->
+            val creds = current.step as? TeleBoxAuthStep.ApiCredentials ?: TeleBoxAuthStep.ApiCredentials()
+            current.copy(step = creds.copy(apiId = apiId), errorMessage = null)
+        }
+    }
+
+    fun updateApiHash(apiHash: String) {
+        _authState.update { current ->
+            val creds = current.step as? TeleBoxAuthStep.ApiCredentials ?: TeleBoxAuthStep.ApiCredentials()
+            current.copy(step = creds.copy(apiHash = apiHash), errorMessage = null)
+        }
+    }
+
+    fun saveApiCredentials() {
+        val creds = _authState.value.step as? TeleBoxAuthStep.ApiCredentials ?: return
+        val parsedId = creds.apiId.trim().toIntOrNull()
+        val cleanHash = creds.apiHash.trim()
+        if (parsedId == null || cleanHash.length < 16) {
+            _authState.update { it.copy(errorMessage = "Enter a valid numeric API ID and API Hash.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            runCatching {
+                rustBridge.configureApiCredentials(parsedId, cleanHash)
+                preferencesRepository.setTelegramApiCredentials(parsedId.toString(), cleanHash)
+                rustBridge.refreshQrLogin()
+            }.onSuccess {
+                _authState.value = TeleBoxAuthUiState(
+                    step = TeleBoxAuthStep.Entry(
+                        configuredApiIdPreview = maskApiId(parsedId.toString())
+                    )
+                )
+            }.onFailure { err ->
+                _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        errorMessage = err.message ?: "Failed to initialize Telegram API credentials"
+                    )
+                }
+            }
+        }
+    }
+
+    fun openEditApiCredentials() {
+        val prefs = userPreferences.value
+        _authState.value = TeleBoxAuthUiState(
+            step = TeleBoxAuthStep.ApiCredentials(
+                apiId = prefs.telegramApiId,
+                apiHash = prefs.telegramApiHash
+            )
+        )
+    }
+
+    private fun maskApiId(apiId: String): String {
+        return if (apiId.length <= 4) apiId else "${apiId.take(4)}••••"
+    }
+
     fun selectAuthMode(mode: AuthEntryMode) {
         _authState.update { current ->
             val entry = (current.step as? TeleBoxAuthStep.Entry) ?: TeleBoxAuthStep.Entry()

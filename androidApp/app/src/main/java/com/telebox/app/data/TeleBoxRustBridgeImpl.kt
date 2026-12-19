@@ -216,6 +216,14 @@ class TeleBoxRustBridgeImpl(
     // ========================================================================
     // Auth operations
     // ========================================================================
+    override suspend fun configureApiCredentials(apiId: Int, apiHash: String) {
+        val cleanHash = apiHash.trim()
+        if (cleanHash.isEmpty()) error("Telegram API hash is missing.")
+        repository.connect(apiId)
+        preferencesStore.saveCredentials(apiId.toString(), cleanHash)
+        updateAccount()
+    }
+
     override suspend fun refreshQrLogin() {
         qrPollJob?.cancel()
         val (apiId, apiHash) = requireCredentials()

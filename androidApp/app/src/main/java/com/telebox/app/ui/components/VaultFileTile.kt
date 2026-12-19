@@ -176,7 +176,7 @@ fun VaultFileTile(
                 }
 
                 // Selection check badge (top-start)
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = isSelected,
                     modifier = Modifier
                         .align(Alignment.TopStart)

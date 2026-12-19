@@ -16,7 +16,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.rememberSharedContentState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -580,12 +579,14 @@ fun TeleBoxRoot(
                             },
                             mediaContent = {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .sharedElement(
-                                            rememberSharedContentState(key = mediaSharedKey(openedItem.id)),
-                                            animatedVisibilityScope = this@AnimatedContent
-                                        )
+                                    modifier = with(this@SharedTransitionLayout) {
+                                        Modifier
+                                            .fillMaxSize()
+                                            .sharedElement(
+                                                rememberSharedContentState(key = mediaSharedKey(openedItem.id)),
+                                                animatedVisibilityScope = this@AnimatedContent
+                                            )
+                                    }
                                 ) {
                                     playerMediaContent(openedItem)
                                 }

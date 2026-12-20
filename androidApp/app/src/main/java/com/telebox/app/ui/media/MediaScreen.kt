@@ -547,6 +547,30 @@ private fun MediaTimelineTile(
                 .padding(contentInset)
                 .clip(innerShape)
         ) {
+            // Video-cover fallback surface: stays visible while artwork loads or when no thumb exists.
+            if (item.isVideo) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+
             // Thumbnail bound to SharedTransitionLayout
             Box(
                 modifier = Modifier

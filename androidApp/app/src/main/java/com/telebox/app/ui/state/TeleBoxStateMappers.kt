@@ -179,6 +179,42 @@ object TeleBoxStateMappers {
         }
     }
 
+    /**
+     * Applies live transfer progress onto already-grouped media sections without
+     * re-running date grouping. Returns the same list/items when nothing changed.
+     */
+    fun applyMediaTransferStates(
+        sections: List<MediaDateSection>,
+        activeTransferByFileId: Map<String, RawRustTransferProgress>
+    ): List<MediaDateSection> {
+        if (sections.isEmpty() || activeTransferByFileId.isEmpty()) return sections
+
+        var anySectionChanged = false
+        val updatedSections = sections.map { section ->
+            var anyItemChanged = false
+            val updatedItems = section.items.map { item ->
+                val baseOffline = item.syncState is FileSyncState.CachedOffline
+                val nextState = resolveSyncState(
+                    isCachedOffline = baseOffline,
+                    activeTransfer = activeTransferByFileId[item.id]
+                )
+                if (nextState != item.syncState) {
+                    anyItemChanged = true
+                    item.copy(syncState = nextState)
+                } else {
+                    item
+                }
+            }
+            if (anyItemChanged) {
+                anySectionChanged = true
+                section.copy(items = updatedItems)
+            } else {
+                section
+            }
+        }
+        return if (anySectionChanged) updatedSections else sections
+    }
+
     fun mapTransferTask(raw: RawRustTransferProgress): TransferTaskUiModel {
         val status = when (raw.stateCode.lowercase(Locale.US)) {
             "connecting" -> TransferTaskStatus.CONNECTING

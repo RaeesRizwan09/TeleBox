@@ -217,7 +217,9 @@ class YumaPlaybackController(
                 AsyncImage(
                     model = TelegramThumbnailKey(
                         telegramFileId = item.id,
-                        preferredSizePx = 1600
+                        preferredSizePx = 1600,
+                        isVideo = isVideo,
+                        localFilePath = bridge.localCopyPathForNode(item.id)
                     ),
                     contentDescription = item.title,
                     contentScale = ContentScale.Fit,

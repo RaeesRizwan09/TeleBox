@@ -1,4 +1,7 @@
-use grammers_client::types::Media;
+use grammers_client::types::photo_sizes::PhotoSize;
+use grammers_client::types::{Downloadable, Media};
+use grammers_client::Client;
+use grammers_tl_types as tl;
 use base64::{Engine as _, engine::general_purpose};
 
 use crate::TelegramState;
@@ -161,9 +164,220 @@ pub async fn cmd_clean_cache(
     Ok(())
 }
 
-/// Get a small thumbnail for inline display in file cards.
-/// Returns base64 data URL for images, empty string for non-image files.
-/// Uses same cache as cmd_get_preview for consistency.
+const THUMB_MAX_BYTES: usize = 4 * 1024 * 1024;
+const ORIGINAL_IMAGE_MAX_BYTES: usize = 12 * 1024 * 1024;
+const GET_FILE_CHUNK_BYTES: i32 = 512 * 1024;
+
+fn mime_for_extension(ext: &str) -> &'static str {
+    match ext.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        _ => "image/jpeg",
+    }
+}
+
+fn base64_data_url(bytes: &[u8], mime: &str) -> String {
+    format!(
+        "data:{};base64,{}",
+        mime,
+        general_purpose::STANDARD.encode(bytes)
+    )
+}
+
+fn looks_like_image(bytes: &[u8]) -> bool {
+    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return true; // JPEG
+    }
+    if bytes.len() >= 8 && bytes[..8] == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
+        return true; // PNG
+    }
+    if bytes.len() >= 6 && (&bytes[..6] == b"GIF87a" || &bytes[..6] == b"GIF89a") {
+        return true; // GIF
+    }
+    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return true; // WebP
+    }
+    false
+}
+
+/// Pick the medium `"m"` thumbnail (roughly 320px box) for grid/list tiles,
+/// falling back to the next closest standard size when `"m"` is absent.
+fn select_thumbnail(thumbs: &[PhotoSize]) -> Option<&PhotoSize> {
+    fn usable(thumb: &PhotoSize) -> bool {
+        // Vector `Path` thumbs (animated stickers) are not raster images.
+        !matches!(thumb, PhotoSize::Empty(_) | PhotoSize::Path(_)) && thumb.size() > 0
+    }
+
+    for preferred in ["m", "x", "s", "y", "w"] {
+        if let Some(found) = thumbs
+            .iter()
+            .find(|thumb| thumb.photo_type().as_str() == preferred && usable(thumb))
+        {
+            return Some(found);
+        }
+    }
+    thumbs
+        .iter()
+        .filter(|thumb| usable(thumb))
+        .max_by_key(|thumb| thumb.size())
+}
+
+/// Fetch thumbnail bytes with an explicit `upload.GetFile` request. Document
+/// covers resolve to `InputDocumentFileLocation`; photo thumbs resolve to
+/// `InputPhotoFileLocation`. Falls back to grammers' DownloadIter (which also
+/// performs cross-DC auth migration) if the direct request cannot be served.
+async fn download_thumbnail(client: &Client, thumb: &PhotoSize) -> Option<Vec<u8>> {
+    if let Some(data) = thumb.to_data() {
+        if looks_like_image(&data) {
+            return Some(data);
+        }
+    }
+
+    let location = match thumb.to_raw_input_location()? {
+        loc @ tl::enums::InputFileLocation::InputDocumentFileLocation(_) => loc,
+        loc @ tl::enums::InputFileLocation::InputPhotoFileLocation(_) => loc,
+        _ => return None,
+    };
+
+    if let Some(bytes) = fetch_via_get_file(client, &location).await {
+        if looks_like_image(&bytes) {
+            return Some(bytes);
+        }
+    }
+
+    let mut download = client.iter_download(thumb);
+    let mut bytes = Vec::new();
+    loop {
+        match download.next().await {
+            Ok(Some(chunk)) => {
+                bytes.extend_from_slice(&chunk);
+                if bytes.len() >= THUMB_MAX_BYTES {
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(err) => {
+                log::debug!("Thumbnail DownloadIter failed: {}", err);
+                return None;
+            }
+        }
+    }
+    if looks_like_image(&bytes) { Some(bytes) } else { None }
+}
+
+async fn fetch_via_get_file(
+    client: &Client,
+    location: &tl::enums::InputFileLocation,
+) -> Option<Vec<u8>> {
+    let mut offset: i64 = 0;
+    let mut bytes = Vec::new();
+    loop {
+        let request = tl::functions::upload::GetFile {
+            precise: false,
+            cdn_supported: false,
+            location: location.clone(),
+            offset,
+            limit: GET_FILE_CHUNK_BYTES,
+        };
+        let response = client.invoke(&request).await.ok()?;
+        let file = match response {
+            tl::enums::upload::File::File(file) => file,
+            tl::enums::upload::File::CdnRedirect(_) => return None,
+        };
+        let received = file.bytes.len();
+        if received == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&file.bytes);
+        if received < GET_FILE_CHUNK_BYTES as usize || bytes.len() >= THUMB_MAX_BYTES {
+            break;
+        }
+        offset += received as i64;
+    }
+    if bytes.is_empty() { None } else { Some(bytes) }
+}
+
+async fn download_original_image(
+    client: &Client,
+    media: &Media,
+    mime: &str,
+) -> Option<(Vec<u8>, &'static str)> {
+    let ext = match mime {
+        "image/png" => "png",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/bmp" => "bmp",
+        _ => "jpg",
+    };
+    let mut download = client.iter_download(media);
+    let mut bytes = Vec::new();
+    loop {
+        match download.next().await {
+            Ok(Some(chunk)) => {
+                bytes.extend_from_slice(&chunk);
+                if bytes.len() > ORIGINAL_IMAGE_MAX_BYTES {
+                    return None;
+                }
+            }
+            Ok(None) => break,
+            Err(err) => {
+                log::debug!("Original image DownloadIter failed: {}", err);
+                return None;
+            }
+        }
+    }
+    if bytes.is_empty() {
+        None
+    } else {
+        Some((bytes, ext))
+    }
+}
+
+/// Extract tile artwork for photos and video/image documents.
+/// - Photos use the medium `"m"` PhotoSize (or closest fallback).
+/// - Videos pull JPEG cover bytes from `Document.thumbs`; `None` when absent.
+async fn thumbnail_bytes_for_media(
+    client: &Client,
+    media: &Media,
+) -> Option<(Vec<u8>, &'static str)> {
+    match media {
+        Media::Photo(photo) => {
+            let thumbs = photo.thumbs();
+            let thumb = select_thumbnail(&thumbs)?;
+            let bytes = download_thumbnail(client, thumb).await?;
+            Some((bytes, "jpg"))
+        }
+        Media::Document(document) => {
+            let mime = document.mime_type().unwrap_or("");
+            let is_video = mime.starts_with("video/");
+            let is_image = mime.starts_with("image/");
+            if !is_video && !is_image {
+                return None;
+            }
+
+            let thumbs = document.thumbs();
+            if let Some(thumb) = select_thumbnail(&thumbs) {
+                if let Some(bytes) = download_thumbnail(client, thumb).await {
+                    if !bytes.is_empty() {
+                        return Some((bytes, "jpg"));
+                    }
+                }
+            }
+
+            if is_video {
+                // Video documents without thumbs have no cover to show.
+                return None;
+            }
+            download_original_image(client, media, mime).await
+        }
+        _ => None,
+    }
+}
+
+/// Get a small thumbnail for inline display in file cards and media tiles.
+/// Returns a base64 data URL, or an empty string when no thumbnail is available.
 pub async fn cmd_get_thumbnail(
     message_id: i32,
     folder_id: Option<i64>,
@@ -176,22 +390,17 @@ pub async fn cmd_get_thumbnail(
     }
 
     // Check for any cached thumbnail for this message
-    // Look for existing cached file
     if let Ok(entries) = std::fs::read_dir(&cache_dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.starts_with(&format!("{}.", message_id)) {
-                // Found cached thumbnail, return as base64
                 if let Ok(bytes) = std::fs::read(entry.path()) {
+                    if !looks_like_image(&bytes) {
+                        continue;
+                    }
                     let ext = name.rsplit('.').next().unwrap_or("jpg");
-                    let mime = match ext {
-                        "png" => "image/png",
-                        "gif" => "image/gif",
-                        "webp" => "image/webp",
-                        _ => "image/jpeg",
-                    };
-                    let b64 = general_purpose::STANDARD.encode(&bytes);
-                    return Ok(format!("data:{};base64,{}", mime, b64));
+                    let mime = mime_for_extension(ext);
+                    return Ok(base64_data_url(&bytes, mime));
                 }
             }
         }
@@ -205,49 +414,19 @@ pub async fn cmd_get_thumbnail(
     let client = client_opt.unwrap();
 
     let peer = resolve_peer(&client, folder_id, &state.peer_cache).await?;
-    let messages = client.get_messages_by_id(&peer, &[message_id])
-        .await.map_err(|e| e.to_string())?;
-    if let Some(m) = messages.into_iter().flatten().next() {
-        if let Some(media) = m.media() {
-            // Only get thumbnails for photos and documents with photo thumbnails
-            let (is_image, ext) = match &media {
-                Media::Photo(_) => (true, "jpg".to_string()),
-                Media::Document(d) => {
-                    let mime = d.mime_type().unwrap_or("");
-                    if mime.starts_with("image/") {
-                        let e = match mime {
-                            "image/png" => "png",
-                            "image/gif" => "gif",
-                            "image/webp" => "webp",
-                            _ => "jpg",
-                        };
-                        (true, e.to_string())
-                    } else {
-                        // Not an image, return empty - FileCard will show icon
-                        return Ok("".to_string());
-                    }
-                },
-                _ => return Ok("".to_string()),
-            };
-
-            if is_image {
-                // Get photo thumbnail (smallest size for speed)
+    let messages = client
+        .get_messages_by_id(&peer, &[message_id])
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(message) = messages.into_iter().flatten().next() {
+        if let Some(media) = message.media() {
+            if let Some((bytes, ext)) = thumbnail_bytes_for_media(&client, &media).await {
                 let save_path = cache_dir.join(format!("{}.{}", message_id, ext));
-                let save_path_str = save_path.to_string_lossy().to_string();
-
-                // Download the thumbnail/photo
-                if client.download_media(&media, &save_path_str).await.is_ok() {
-                    if let Ok(bytes) = std::fs::read(&save_path) {
-                        let mime = match ext.as_str() {
-                            "png" => "image/png",
-                            "gif" => "image/gif",
-                            "webp" => "image/webp",
-                            _ => "image/jpeg",
-                        };
-                        let b64 = general_purpose::STANDARD.encode(&bytes);
-                        return Ok(format!("data:{};base64,{}", mime, b64));
-                    }
+                if let Err(err) = std::fs::write(&save_path, &bytes) {
+                    log::debug!("Failed to cache thumbnail for {}: {}", message_id, err);
                 }
+                let mime = mime_for_extension(ext);
+                return Ok(base64_data_url(&bytes, mime));
             }
         }
     }

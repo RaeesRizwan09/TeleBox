@@ -12,6 +12,7 @@ import com.telebox.app.ui.components.FileSyncState
 import com.telebox.app.ui.components.TransferPillState
 import com.telebox.app.ui.components.VaultFileType
 import com.telebox.app.ui.components.VaultFileUiModel
+import com.telebox.app.ui.media.MediaDateSection
 import com.telebox.app.ui.media.MediaScreenUiState
 import com.telebox.app.ui.media.MediaTimelineFilter
 import com.telebox.app.ui.media.MediaTimelineItem
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -201,17 +203,43 @@ class TeleBoxViewModel(
     // ========================================================================
     // 2. Media Timeline State
     // ========================================================================
-    val mediaState: StateFlow<MediaScreenUiState> = combine(
-        rustBridge.allVaultNodesFlow,
-        throttledTransfers,
-        _mediaControls
-    ) { allNodes, transfers, controls ->
-        val transferMap = transfers.associateBy { it.fileId }
-        val allSections = TeleBoxStateMappers.mapMediaSections(allNodes, transferMap)
 
-        val filteredSections = allSections.mapNotNull { section ->
+    // Selection and refresh ticks stay isolated from grouping/transfer mapping.
+    private val mediaFilterFlow: Flow<MediaTimelineFilter> = _mediaControls
+        .map { it.activeFilter }
+        .distinctUntilChanged()
+
+    private val mediaSelectionFlow: Flow<Set<String>> = _mediaControls
+        .map { it.selectedIds }
+        .distinctUntilChanged()
+
+    private val mediaRefreshingFlow: Flow<Boolean> = _mediaControls
+        .map { it.isRefreshing }
+        .distinctUntilChanged()
+
+    // Group media nodes only when the vault node list actually changes.
+    private val mediaBaseSections: Flow<List<MediaDateSection>> = rustBridge.allVaultNodesFlow
+        .map { allNodes ->
+            TeleBoxStateMappers.mapMediaSections(
+                nodes = allNodes,
+                activeTransferByFileId = emptyMap()
+            )
+        }
+        .flowOn(Dispatchers.Default)
+
+    // Overlay live transfer state and apply the active filter without regrouping.
+    private val filteredMediaSections: Flow<Pair<MediaTimelineFilter, List<MediaDateSection>>> = combine(
+        mediaBaseSections,
+        throttledTransfers,
+        mediaFilterFlow
+    ) { baseSections, transfers, activeFilter ->
+        val withTransfers = TeleBoxStateMappers.applyMediaTransferStates(
+            sections = baseSections,
+            activeTransferByFileId = transfers.associateBy { it.fileId }
+        )
+        val filtered = withTransfers.mapNotNull { section ->
             val matching = section.items.filter { item ->
-                when (controls.activeFilter) {
+                when (activeFilter) {
                     MediaTimelineFilter.ALL -> true
                     MediaTimelineFilter.PHOTOS -> !item.isVideo
                     MediaTimelineFilter.VIDEOS -> item.isVideo
@@ -220,13 +248,20 @@ class TeleBoxViewModel(
             }
             if (matching.isEmpty()) null else section.copy(items = matching)
         }
+        activeFilter to filtered
+    }.flowOn(Dispatchers.Default)
 
+    val mediaState: StateFlow<MediaScreenUiState> = combine(
+        filteredMediaSections,
+        mediaSelectionFlow,
+        mediaRefreshingFlow
+    ) { (activeFilter, sections), selectedIds, isRefreshing ->
         MediaScreenUiState(
-            sections = filteredSections,
-            activeFilter = controls.activeFilter,
-            selectedIds = controls.selectedIds,
-            totalCount = filteredSections.sumOf { it.items.size },
-            isRefreshing = controls.isRefreshing
+            sections = sections,
+            activeFilter = activeFilter,
+            selectedIds = selectedIds,
+            totalCount = sections.sumOf { it.items.size },
+            isRefreshing = isRefreshing
         )
     }
         .flowOn(Dispatchers.Default)

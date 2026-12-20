@@ -418,15 +418,30 @@ class MainActivity : ComponentActivity() {
                     snackbarHostState = snackbarHostState,
                     qrCodeContent = { TeleBoxQrCode(content = qrPayload) },
                     vaultThumbnailContent = { item -> TeleBoxVaultThumbnail(item = item) },
-                    mediaThumbnailContent = { item -> TeleBoxMediaThumbnail(item = item) },
-                    playerAmbientArtwork = { item -> TeleBoxAmbientArtwork(item = item) },
+                    mediaThumbnailContent = { item ->
+                        TeleBoxMediaThumbnail(
+                            item = item,
+                            isVideo = item.isVideo,
+                            localFilePath = app.rustBridge.localCopyPathForNode(item.id)
+                        )
+                    },
+                    playerAmbientArtwork = { item ->
+                        TeleBoxAmbientArtwork(
+                            item = item,
+                            localFilePath = app.rustBridge.localCopyPathForNode(item.id)
+                        )
+                    },
                     playerMediaContent = { item ->
                         if (item.isVideo) {
                             val controller = playerController
                             if (controller != null) {
                                 controller.MediaSurface()
                             } else {
-                                TeleBoxMediaThumbnail(item = item)
+                                TeleBoxMediaThumbnail(
+                                    item = item,
+                                    isVideo = item.isVideo,
+                                    localFilePath = app.rustBridge.localCopyPathForNode(item.id)
+                                )
                             }
                         } else {
                             // Photos open in the zero-playback Yuma Obsidian Lightbox via Coil;
@@ -534,6 +549,7 @@ fun TeleBoxRoot(
     playerAmbientArtwork: (@Composable BoxScope.(MediaTimelineItem) -> Unit)? = null,
     playerMediaContent: @Composable BoxScope.(MediaTimelineItem) -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext as TeleBoxApplication
     var currentDestination by rememberSaveable { mutableStateOf(TeleBoxDestination.VAULT) }
 
     // Hoisted out of AnimatedContent's non-composable transitionSpec lambda
@@ -597,7 +613,12 @@ fun TeleBoxRoot(
                         }
                     } else {
                         val yumaAccent = rememberYumaAccentColor(
-                            thumbnailKey = TelegramThumbnailKey(telegramFileId = openedItem.id)
+                            thumbnailKey = TelegramThumbnailKey(
+                                telegramFileId = openedItem.id,
+                                preferredSizePx = 320,
+                                isVideo = openedItem.isVideo,
+                                localFilePath = appContext.rustBridge.localCopyPathForNode(openedItem.id)
+                            )
                         )
                         // Renders full-screen above NavigationBar / NavigationRail
                         YumaMediaOverlay(
